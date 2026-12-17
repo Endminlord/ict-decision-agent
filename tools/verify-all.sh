@@ -70,15 +70,22 @@ KEY=$(es_key)
 if [ -z "$KEY" ]; then
   bad "取不到 ES_API_KEY（跳过 ES 检查）"
 else
-  for pair in "政务:1-43ce427e8b5447ecad015534f953e084:15494" \
-              "RFC:rfc-1024:1739"; do
+  # 主政务索引已从 15,494 块历史检索子集扩展到全量；阈值取公开源清单块数，
+  # 允许后续增量导入，因此检查 >= 1,864,451，而不是冻结历史快照。
+  for pair in "政务:1-43ce427e8b5447ecad015534f953e084:1864451:min" \
+              "RFC:rfc-1024:1739:exact"; do
     name=${pair%%:*}; rest=${pair#*:}
-    idx=${rest%%:*}; want=${rest##*:}
+    idx=${rest%%:*}; rest=${rest#*:}; want=${rest%%:*}; mode=${rest##*:}
     got=$(curl -s -H "Authorization: ApiKey $KEY" \
             "http://localhost:9220/${idx}/_count" 2>/dev/null \
           | python3 -c 'import sys,json;print(json.load(sys.stdin).get("count",""))' 2>/dev/null)
-    if [ "$got" = "$want" ]; then ok "$name 索引 ${idx} = $got 块"
-    else bad "$name 索引 ${idx} = ${got:-取不到}（文档声称 $want）"; fi
+    if [ "$mode" = "min" ] && [[ "$got" =~ ^[0-9]+$ ]] && [ "$got" -ge "$want" ]; then
+      ok "$name 索引 ${idx} = $got 块（全量下限 $want）"
+    elif [ "$mode" = "exact" ] && [ "$got" = "$want" ]; then
+      ok "$name 索引 ${idx} = $got 块"
+    else
+      bad "$name 索引 ${idx} = ${got:-取不到}（判据 $mode $want）"
+    fi
   done
 fi
 
@@ -202,8 +209,9 @@ echo
 echo "[数字自检] 文档里写的数 vs 代码实测的数"
 if [ -f tools/check-numbers.py ]; then
   nout=$(python3 tools/check-numbers.py --quiet 2>&1)
+  nrc=$?
   nsum=$(printf '%s\n' "$nout" | grep -E '^汇总' | tail -1)
-  if [ $? -eq 0 ] || printf '%s' "$nsum" | grep -q '不一致 0'; then
+  if [ "$nrc" -eq 0 ] && printf '%s' "$nsum" | grep -q '不一致 0'; then
     ok "关键数字 ${nsum#汇总  }"
   else
     bad "关键数字不一致"

@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ICT 参赛 PPT 生成脚本（13 页 · 纸白杏金 paper 正构版）。
+"""ICT 参赛 PPT 生成脚本（Git 仓库版 13 页 · 纸白杏金 paper 正构版）。
+
+仓库版保留第 13 页「开源与合规声明」；比赛提交包另有 12 页版本，两者口径一致但页数不同。
 
 版本脉络（lineage）：
   v1  12 页蓝底原版（本脚本初版，XML 主题 0A1E3D/1E5AB8）
@@ -28,12 +30,12 @@ from pptx_designer.tools.shapes import arrow, rect, rrect
 from pptx_designer.tools.text import text
 from pptx.util import Inches
 
-TASK_DIR = "/home/endmin/dsh/research/ppt_tasks/ict-deck"
+THEME_DIR = "/home/endmin/dsh/research/ppt_tasks/ict-deck"
 MATERIAL = "/home/endmin/dsh/research/ict-material-20261010"
-REPO = os.path.dirname(os.path.abspath(__file__))          # .../ict-open-source/deck
-OUT = os.path.join(TASK_DIR, "ict-deck.pptx")              # 构建暂存区；答辩实物在仓库 deck/ict-deck.pptx
+REPO = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(REPO, "ict-deck.pptx")
 
-theme = json.load(open(os.path.join(TASK_DIR, "resolved-theme.json"), encoding="utf-8"))
+theme = json.load(open(os.path.join(THEME_DIR, "resolved-theme.json"), encoding="utf-8"))
 prs = Presentation(theme=theme, strict_theme=True)
 
 # 从当前 resolved theme 派生的语义色（正例/负例/强调），仅用于页级语义区分
@@ -127,6 +129,9 @@ text(s, MARGIN_L, 4.62, 11.5, 0.9,
 text(s, MARGIN_L, 6.35, 11.5, 0.6,
      "政务公开语料 757,810 条 · 本体三层已实现 · 换行业零改码（已实测）",
      font_size=12.5, color="text_muted", C=C)
+text(s, MARGIN_L, 6.95, 11.8, 0.36,
+     "团队形式报名：高浩宸（队长）· 队员一 · 队员二 ｜ 指导教师：严金妹",
+     font_size=10.5, color="text_muted", C=C)
 
 # ───────────────────────── 2 痛点 ─────────────────────────
 s = blank()
@@ -154,7 +159,7 @@ s.shapes.add_picture(_cg,
                      width=Inches(6.6))
 bullets(s, 8.85, 1.85, 3.85, [
     "宿主侧自建 2 套 MCP（6 个工具），经 Nexent MCP 网关注册",
-    "2 个自建 Skill 定义编排流程与拒答闸门",
+    "仓库有 5 个 Skill 定义；其中 2 个用于 Nexent 端到端演示/注册",
     "本体三层：规则层召回 → 推理层连链 → 模型判定层判真假",
     "回答逐条给出 chunk_id，可回原文核对",
 ], font_size=11.5, gap=1.05)
@@ -219,8 +224,8 @@ footer(s, 6)
 s = blank()
 page_header(s, "本体三层：已实现，不是设计稿", "规则层召回 → 推理层连链 → 模型判定层判真假", C=C)
 boxes = [
-    ("规则层", "行业词表驱动的三元组抽取\n+ 规范名归并", "188,423 条三元组\n出处失败 0"),
-    ("推理层", "引用类谓词连成有向图\n+ 有界传递闭包", "强证据层 2,827 节点 / 7,009 边\n（含候选层 14,035 / 148,005）"),
+    ("规则层", "行业词表驱动的三元组抽取\n+ 规范名归并", "文档记载 60,000 块快照：\n188,423 条三元组 / 出处失败 0"),
+    ("推理层", "引用类谓词连成有向图\n+ 有界传递闭包", "严格层 2,795 节点 / 6,739 边\n闭包 6,838 对"),
     ("模型判定层", "LLM 逐条判定候选是否为真文件\n（零温度 + 缓存 + 入库校验）", "subject 1,762 真文件\nobject 6,890 真文件"),
 ]
 x = 0.75
@@ -240,10 +245,10 @@ footer(s, 7)
 
 # ───────────────────────── 8 规则层 + 推理层 ─────────────────────────
 s = blank()
-page_header(s, "规则层与推理层：抽了多少、连了多深", "60,000 块语料 → 18.8 万条三元组 → 引用图", C=C)
-stat(s, 0.80, 1.90, 3.5, "188,423", "条三元组（出处失败 0）", "来自 60,000 块政务语料 · 强证据层 1.3 万条可自动入库", num_size=34)
+page_header(s, "规则层与推理层：抽了多少、连了多深", "文档记载的 60,000 块快照 → 18.8 万条三元组 → 引用图", C=C)
+stat(s, 0.80, 1.90, 3.5, "188,423", "条三元组（出处失败 0）", "文档记载的 60,000 块快照 · 严格层 12,594 条", num_size=34)
 stat(s, 4.60, 1.90, 3.5, "116,958", "个规范实体", "Document 105,182 / Organization 11,645 等 5 类", num_size=34)
-stat(s, 8.40, 1.90, 3.9, "7,009", "条引用边 / 2,827 节点", "强证据层；含候选层时 148,005 边", num_size=34)
+stat(s, 8.40, 1.90, 3.9, "6,739", "条引用边 / 2,795 节点", "严格层闭包 6,838 对；全量含候选层另计", num_size=34)
 text(s, 0.80, 4.05, 5.4, 0.4, "谓词分布（前 5 / 共 8 类，全量口径）", font_size=13, color="text_dark", bold=True, C=C)
 _max = 178099.0
 bar_chart(s, 1.75, 4.55, [
@@ -257,7 +262,9 @@ text(s, 6.95, 4.30, 5.7, 2.0,
      "推理层做了什么：\n"
      "· 只取 4 类引用谓词（cites / implements / amends / repeals），排除 mentions 噪声\n"
      "· 节点名规范化后去重、去自环\n"
-     "· 有界传递闭包（最大 4 跳），判据 R1–R4 全过",
+     "· 有界传递闭包（最大 4 跳），判据 R1–R4 全过\n"
+     "口径：全量含候选层为 14,035 / 148,005 / 171,552，不并入严格层\n"
+     "可复现边界：原始 60,000 块数据不随包，上列结果按正式记录保留",
      font_size=11.5, color="text_body", C=C)
 footer(s, 8)
 
@@ -291,11 +298,11 @@ table(s, MARGIN_L, 1.75, 12.03, [
     ["L2 改动（Skill）", "0 行", "skills/*/SKILL.md 逐字节未变"],
     ["L3 改动（本体）", "0 行", "schema.json 与 build.py sha256 与基线一致"],
     ["脚本复用率", "5 / 5", "生成 → 抽取 → 归并 → 推理 全链路复用"],
-    ["迁移工时", "约 8 分钟", "含合成语料编写；全链路执行 < 1 秒"],
+    ["迁移工时", "约 8 分钟", "MIG-002 合成机制验证工时；当前真实政策全链路执行 < 1 秒"],
 ], col_ratios=[0.26, 0.16, 0.58], row_h=0.52, font_size=11)
 text(s, MARGIN_L, 5.15, 12.03, 1.2,
-     "关键读数：同一批 25 块语料只换词表 —— 制造词表抽出 50 条三元组，政务词表只抽 22 条（差 2.3 倍）。\n"
-     "结论：换行业必须换词表，而且只需要换词表。",
+     "当前真实语料：22 篇 / 178 块政府政策，严格层 30 条；制造词表候选 1,226 条，政务词表 534 条。\n"
+     "另有 MIG-002 的 12 篇 / 25 块合成工艺语料，只验证机制；真实工艺手册/标准全文仍未取得。",
      font_size=12.5, color="text_dark", C=C)
 footer(s, 10)
 
@@ -309,7 +316,7 @@ table(s, MARGIN_L, 1.72, 12.03, [
     ["本体三层自测", "12/12 · 4/4 · 6/6", "ontology/{build,align,prune}.py --self-test"],
     ["语料链自测", "5/5 · 5/5 · 5/5 · 3/3", "tools/corpus-clean|chunk|select-subset|import-corpus.py"],
     ["检索效果评测", "政务 10/10 · RFC 15/15", "tools/eval-retrieval.py --domain gov|rfc"],
-    ["引用回查 MCP", "96 条判据全过", "track2-mcp/tests/（见复核命令 X 段）"],
+    ["引用回查 MCP", "124 条判据全过", "track2-mcp/tests/（见复核命令 X 段）"],
     ["全包完整性", "全部 OK（可逐条复跑）", "sha256sum -c MANIFEST.sha256"],
 ], col_ratios=[0.40, 0.24, 0.36], row_h=0.42, font_size=10.5)
 text(s, MARGIN_L, 5.15, 12.03, 1.0,
@@ -319,24 +326,30 @@ footer(s, 11)
 
 # ───────────────────────── 12 边界 ─────────────────────────
 s = blank()
-page_header(s, "诚实边界与下一步", "哪些还没做、为什么", C=C)
+page_header(s, "团队分工、诚实边界与下一步", "团队职责已确认；哪些边界还没解决、为什么", C=C)
+rrect(s, MARGIN_L, 1.58, 12.03, 1.55, C["surface"], C=C)
+text(s, 0.90, 1.73, 11.50, 0.34,
+     "团队形式报名 · 完整分工", font_size=13, color="text_dark", bold=True, C=C)
+text(s, 0.90, 2.08, 11.50, 0.92,
+     "高浩宸（队长）：总体架构与 Agent 编排设计，Nexent 平台深度集成，MCP 服务与 Skill 工作流开发，评测与治理链路实现。\n"
+     "队员一：知识图谱三层构建（规则抽取 / 图谱推理 / 模型判定）与语料处理管线。\n"
+     "队员二：前端交互与档案可视化终端，数据资产管理与文档编制。指导教师严金妹负责项目方向把控与技术指导。",
+     font_size=9.8, color="text_body", C=C)
 left_items = [
-    "本材料为单人备赛产出：团队成员、指导教师、队名与报名编号尚未确定",
     "官方参数未确认：初赛确切截止日、晋级名额、是否强制华为技术栈、是否需 PPT/视频",
-    "先进制造语料通道断链：国标全文受版权、gov.cn 政策 API 匿名 0 结果、ModelScope 403",
-    "迁移实测用的是合成语料 —— 验证的是机制，不是真实行业效果",
+    "真实政府政策语料现有 22 篇 / 178 块；真实工艺手册/标准全文尚未取得",
+    "MIG-002 的 12 篇 / 25 块是合成工艺语料，只验证机制，不代表真实工业效果",
 ]
 right_items = [
     "判定层用的是自备网关的外部模型，换模型结论可能变；强证据层 12,594 条自动入库，候选层 175,829 条零人工确认",
     "GPU 已落地到现役 embedding 服务（端到端 387 条/秒 = 26.9×；纯推理 635 条/秒 = 44×），但显存压力与多并发行为未测",
     "示例 7 的原始长问题复现不稳定（两次失败），材料中使用的是简化提问版本",
-    "知识库全量导入按 batch 200 实测约 15.8 小时（1,864,451 块），但要占满写入窗口，故采用 15,494 块分层子集策略",
 ]
-bullets(s, MARGIN_L, 1.75, 5.85, left_items, font_size=11.5, gap=1.02, bullet_color=C["neg"])
-bullets(s, 6.85, 1.75, 5.85, right_items, font_size=11.5, gap=1.02, bullet_color=C["neg"])
-rect(s, MARGIN_L, 5.95, 12.03, 0.02, C["border"], C=C)
-text(s, MARGIN_L, 6.18, 12.03, 0.7,
-     "下一步：知识库定全量筛选策略（15,494 块子集已入库）→ 人工确认闸门入库 → 第二行业真实语料迁移。",
+bullets(s, MARGIN_L, 3.50, 5.85, left_items, font_size=10.1, gap=0.82, bullet_color=C["neg"])
+bullets(s, 6.85, 3.50, 5.85, right_items, font_size=10.1, gap=0.82, bullet_color=C["neg"])
+rect(s, MARGIN_L, 6.22, 12.03, 0.02, C["border"], C=C)
+text(s, MARGIN_L, 6.43, 12.03, 0.52,
+     "下一步：知识库维持全量索引并固定筛选策略 → 人工确认闸门入库 → 补真实工艺手册/标准全文。",
      font_size=12.5, color="text_dark", C=C)
 footer(s, 12)
 
@@ -353,7 +366,7 @@ table(s, MARGIN_L, 1.62, 12.03, [
 text(s, MARGIN_L, 4.30, 12.03, 0.4, "自主贡献（核心资产均为原创）", font_size=13.5,
      color="text_dark", bold=True, C=C)
 bullets(s, MARGIN_L, 4.78, 12.03, [
-    "五层冻结基准：R/M/X/C/G 五层评测（R hit@10 1.00 · MRR 0.8494 · M 24/25 · C/G 25/25），118/118 测试通过",
+    "五层冻结基准：R/M/X/C/G 五层评测（R hit@10 1.00 · MRR 0.8494 · M 24/25 · C/G 25/25），当前回归 124/124 通过",
     "治理账本：10 条上链决策记录，配对门控消融（A2）自动裁决：M/X FAIL → 冠军维持 τ=0.8505，不虚报 promote",
     "满库自洽链：断点续跑导入 → 冷却 → 全量重放（20261030-1118，MRR 0.8494→0.8711）→ 门控落账，无人值守",
     "档案馆换血工艺：字形级品牌重建（单字母矢量画稿库），零第三方 IP 残留",

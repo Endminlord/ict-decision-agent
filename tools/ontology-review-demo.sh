@@ -4,7 +4,7 @@
 # 产物全部落在 evidence/ontology-review-demo/，生产 ontology 文件只读
 set -euo pipefail
 ONTO=/home/endmin/dsh/research/ontology
-REPO=/home/endmin/dsh/research/ict-open-source
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 EV=$REPO/evidence/ontology-review-demo
 mkdir -p "$EV"
 cd "$ONTO"

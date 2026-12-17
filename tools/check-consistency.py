@@ -45,9 +45,9 @@ def main():
         st = graph_stats()
         kn = (BASE / "docs" / "key-numbers.md").read_text(encoding="utf-8")
         want = (st["edges"], st["entities"])
-        claimed = ("2,013" in kn.replace(",", ","), "1,865" in kn.replace(",", ","))
-        add("图谱规模=账面声称", want == (2013, 1865) and all(claimed),
-            "实测 %s 边/%s 实体；key-numbers 声称 2,013/1,865" % (format(st['edges'], ','), format(st['entities'], ',')))
+        claimed = ("30,536" in kn.replace(",", ","), "14,880" in kn.replace(",", ","))
+        add("图谱规模=账面声称", want == (30536, 14880) and all(claimed),
+            "实测 %s 边/%s 实体；key-numbers 声称 30,536/14,880" % (format(st['edges'], ','), format(st['entities'], ',')))
     except Exception as e:
         add("图谱规模=账面声称", False, repr(e)[:80])
 

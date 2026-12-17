@@ -16,82 +16,202 @@
 
 用法：python3 tools/corpus-chunk.py <clean.jsonl> --out <dir> [--min-len 80] [--target 800] [--max 1200] [--overlap 100] [--sample 300] [--limit N] [--self-test]
 """
-import json, re, sys, os, hashlib, random, statistics as st
+import bisect
+import hashlib
+import json
+import multiprocessing
+import os
+import random
+import re
+import statistics as st
+import sys
+
+try:
+    import orjson as _orjson
+    def _json_loads(raw):
+        return _orjson.loads(raw)
+except ImportError:
+    def _json_loads(raw):
+        if isinstance(raw, (bytes, bytearray)):
+            raw = raw.decode("utf-8", "replace")
+        return json.loads(raw)
+
+_BP_RE = re.compile(r"[\n。！？；!?;]")
 
 
 def breakpoints(text):
-    """原文中的安全断点（字符位置，含 0 与 len）。"""
-    bps = {0, len(text)}
-    for m in re.finditer("\n", text):
-        bps.add(m.end())
-    for m in re.finditer("[。！？；!?;]", text):
-        bps.add(m.end())
-    return sorted(bps)
+    """原文中的安全断点（字符位置，含 0 与 len），O(N) 单遍单调生成。"""
+    bps = [0]
+    append = bps.append
+    for m in _BP_RE.finditer(text):
+        append(m.end())
+    n = len(text)
+    if bps[-1] != n:
+        append(n)
+    return bps
 
 
 def chunk_text(text, min_len, target, max_len, overlap):
     """返回 [(chunk_str, start_offset)]；chunk 恒为 text 的忠实切片。"""
     bps = breakpoints(text)
     n = len(text)
+    n_bps = len(bps)
     res, start = [], 0
+    bisect_left = bisect.bisect_left
+    bisect_right = bisect.bisect_right
     while start < n:
         want = start + target
-        cand = [b for b in bps if want <= b <= start + max_len]
-        if cand:
-            end = cand[0]
+        hi_lim = start + max_len
+        i = bisect_left(bps, want)
+        if i < n_bps and bps[i] <= hi_lim:
+            end = bps[i]
         else:
-            c2 = [b for b in bps if start + min_len <= b <= start + max_len]
-            end = c2[-1] if c2 else min(start + max_len, n)
+            j = bisect_right(bps, hi_lim) - 1
+            if j >= 0 and bps[j] >= start + min_len:
+                end = bps[j]
+            else:
+                end = hi_lim if hi_lim < n else n
         chunk = text[start:end]
         if len(chunk) >= min_len:
             res.append((chunk, start))
         if end >= n:
             break
         nxt = max(end - overlap, start + 1)
-        prev = [b for b in bps if b <= nxt]
-        nxt = prev[-1] if prev else nxt
+        k = bisect_right(bps, nxt) - 1
+        if k >= 0:
+            nxt = bps[k]
         start = nxt if nxt > start else end
     return res
 
 
-def run(src, outdir, min_len, target, max_len, overlap, limit=0):
+def _chunk_doc_record(o, min_len, target, max_len, overlap):
+    doc_id, text = o.get("id", ""), o.get("text", "")
+    cs = chunk_text(text, min_len, target, max_len, overlap)
+    if not cs:
+        return None
+    title = o.get("title", "")
+    date = o.get("date", "")
+    source = o.get("source", "")
+    out_lines = []
+    lens = []
+    mismatch = 0
+    chars = 0
+    dumps = json.dumps
+    for i, (c, s) in enumerate(cs):
+        clen = len(c)
+        if text[s:s + clen] != c:
+            mismatch += 1
+        chars += clen
+        lens.append(clen)
+        out_lines.append(dumps({
+            "chunk_id": "%s-%04d" % (doc_id, i), "doc_id": doc_id,
+            "char_offset": s, "title": title, "date": date,
+            "source": source, "text": c}, ensure_ascii=False) + "\n")
+    return "".join(out_lines).encode("utf-8"), len(cs), chars, mismatch, lens
+
+
+def _worker_chunk_batch(args):
+    batch, min_len, target, max_len, overlap = args
+    buf = bytearray()
+    in_docs = out_chunks = no_chunk = chars = mismatch = 0
+    lens = []
+    for raw in batch:
+        s = raw.strip()
+        if not s:
+            continue
+        in_docs += 1
+        o = _json_loads(s)
+        r = _chunk_doc_record(o, min_len, target, max_len, overlap)
+        if r is None:
+            no_chunk += 1
+        else:
+            payload, nc, ch, mm, clens = r
+            buf.extend(payload)
+            out_chunks += nc
+            chars += ch
+            mismatch += mm
+            lens.extend(clens)
+    return bytes(buf), in_docs, out_chunks, no_chunk, chars, mismatch, lens
+
+
+def _iter_doc_batches(src, min_len, target, max_len, overlap, batch_size=256, limit=0):
+    batch = []
+    count = 0
+    with open(src, "rb") as f:
+        for line in f:
+            if not line.strip():
+                continue
+            if limit and count >= limit:
+                break
+            batch.append(line)
+            count += 1
+            if len(batch) >= batch_size:
+                yield (batch, min_len, target, max_len, overlap)
+                batch = []
+        if batch:
+            yield (batch, min_len, target, max_len, overlap)
+
+
+def run(src, outdir, min_len, target, max_len, overlap, limit=0, workers=None):
     os.makedirs(outdir, exist_ok=True)
     out_path = os.path.join(outdir, "chunks.jsonl")
-    stt = {"source": os.path.basename(src), "source_bytes": os.path.getsize(src),
+    src_bytes = os.path.getsize(src)
+    stt = {"source": os.path.basename(src), "source_bytes": src_bytes,
            "params": {"min_len": min_len, "target": target, "max_len": max_len, "overlap": overlap},
            "in_docs": 0, "out_chunks": 0, "docs_without_chunk": 0, "chunk_chars": 0,
            "slice_mismatch": 0, "len_sample": []}
-    with open(out_path, "w", encoding="utf-8") as fo:
-        with open(src, "r", encoding="utf-8", errors="replace") as f:
-            for line in f:
-                line = line.strip()
-                if not line:
-                    continue
-                if limit and stt["in_docs"] >= limit:
-                    break
-                stt["in_docs"] += 1
-                o = json.loads(line)
-                doc_id, text = o.get("id", ""), o.get("text", "")
-                cs = chunk_text(text, min_len, target, max_len, overlap)
-                if not cs:
-                    stt["docs_without_chunk"] += 1
-                    continue
-                for i, (c, s) in enumerate(cs):
-                    if text[s:s + len(c)] != c:
-                        stt["slice_mismatch"] += 1
-                    stt["out_chunks"] += 1
-                    stt["chunk_chars"] += len(c)
+    n_workers = max(1, min(workers or (os.cpu_count() or 1), 24))
+    use_mp = n_workers > 1 and src_bytes >= 256 * 1024 and (limit == 0 or limit > 256)
+
+    h = hashlib.sha256()
+    with open(out_path, "wb") as fo:
+        if use_mp:
+            ctx = multiprocessing.get_context("fork")
+            with ctx.Pool(processes=n_workers) as pool:
+                for payload, n_in, nc, n_no, ch, mm, clens in pool.imap(
+                    _worker_chunk_batch,
+                    _iter_doc_batches(src, min_len, target, max_len, overlap, 256, limit),
+                    chunksize=1,
+                ):
+                    stt["in_docs"] += n_in
+                    stt["out_chunks"] += nc
+                    stt["docs_without_chunk"] += n_no
+                    stt["chunk_chars"] += ch
+                    stt["slice_mismatch"] += mm
                     if len(stt["len_sample"]) < 200000:
-                        stt["len_sample"].append(len(c))
-                    fo.write(json.dumps({
-                        "chunk_id": "%s-%04d" % (doc_id, i), "doc_id": doc_id,
-                        "char_offset": s, "title": o.get("title", ""), "date": o.get("date", ""),
-                        "source": o.get("source", ""), "text": c}, ensure_ascii=False) + "\n")
+                        rem = 200000 - len(stt["len_sample"])
+                        stt["len_sample"].extend(clens[:rem])
+                    if payload:
+                        fo.write(payload)
+                        h.update(payload)
+        else:
+            with open(src, "rb") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s:
+                        continue
+                    if limit and stt["in_docs"] >= limit:
+                        break
+                    stt["in_docs"] += 1
+                    o = _json_loads(s)
+                    r = _chunk_doc_record(o, min_len, target, max_len, overlap)
+                    if r is None:
+                        stt["docs_without_chunk"] += 1
+                        continue
+                    payload, nc, ch, mm, clens = r
+                    stt["out_chunks"] += nc
+                    stt["chunk_chars"] += ch
+                    stt["slice_mismatch"] += mm
+                    if len(stt["len_sample"]) < 200000:
+                        rem = 200000 - len(stt["len_sample"])
+                        stt["len_sample"].extend(clens[:rem])
+                    fo.write(payload)
+                    h.update(payload)
     ls = sorted(stt.pop("len_sample"))
     stt["chunk_len"] = {"min": ls[0] if ls else None, "median": int(st.median(ls)) if ls else None,
                         "p90": ls[int(len(ls) * .9)] if ls else None, "max": ls[-1] if ls else None}
     stt["chunks_bytes"] = os.path.getsize(out_path)
-    stt["chunks_sha256"] = hashlib.sha256(open(out_path, "rb").read()).hexdigest()
+    stt["chunks_sha256"] = h.hexdigest()
     return stt, out_path
 
 
@@ -99,21 +219,21 @@ def verify_offsets(src, out_path, sample=300, seed=7):
     """D3：抽样块，回源文件按 (doc_id, char_offset) 切片比对。"""
     rnd = random.Random(seed)
     picks = []
-    with open(out_path, "r", encoding="utf-8") as f:
+    with open(out_path, "rb") as f:
         for i, line in enumerate(f):
             if i < sample:
-                picks.append(json.loads(line))
+                picks.append(_json_loads(line))
             elif rnd.random() < sample / float(i + 1):
-                picks[rnd.randrange(sample)] = json.loads(line)
+                picks[rnd.randrange(sample)] = _json_loads(line)
     want = {}
     for p in picks:
         want.setdefault(p["doc_id"], []).append(p)
     ok = bad = 0
-    with open(src, "r", encoding="utf-8", errors="replace") as f:
+    with open(src, "rb") as f:
         for line in f:
             if not line.strip():
                 continue
-            o = json.loads(line)
+            o = _json_loads(line)
             did = o.get("id", "")
             if did not in want:
                 continue
@@ -175,10 +295,12 @@ def main():
     overlap = int(take("--overlap", "100"))
     sample = int(take("--sample", "300"))
     limit = int(take("--limit", "0"))
+    workers_s = take("--workers")
+    workers = int(workers_s) if workers_s is not None else None
     if not outdir or not argv:
         print(__doc__)
         return 2
-    stt, out_path = run(argv[0], outdir, min_len, target, max_len, overlap, limit)
+    stt, out_path = run(argv[0], outdir, min_len, target, max_len, overlap, limit, workers=workers)
     ok, bad, n = verify_offsets(argv[0], out_path, sample=sample)
     stt.update(offset_ok=ok, offset_bad_sample=bad, sampled=n)
     for k in ("in_docs", "out_chunks", "docs_without_chunk", "chunk_chars", "chunks_bytes",
@@ -194,7 +316,7 @@ def main():
     with open(os.path.join(outdir, "stats.json"), "w", encoding="utf-8") as f:
         json.dump(stt, f, ensure_ascii=False, indent=1)
     good = all(v for _, v in checks)
-    print("判据：%s（抽样 %d 块，一致 %d，不一致 %d）" % ("PASS" if good else "FAIL", n, ok, bad))
+    print("判据：%s（抽样 %d 块，一致 %d，不一致 %d）" % ("PASS %d/%d" % (sum(1 for _, v in checks if v), len(checks)) if good else "FAIL", n, ok, bad))
     return 0 if good else 1
 
 

@@ -1,0 +1,13 @@
+Repository history snapshot | 2026-11-03
+Remote: https://github.com/Endminlord/ict-decision-agent
+HEAD=ebdb2e9
+branch=main
+commits=99
+shallow=false
+track2_commits=5
+--- recent track2-mcp commits ---
+3097d38 2026-10-22 Endminlord feat: 人工闸门跑通入库 + 多跳第2跳修复 + 三行业语料/工具入仓
+fe241a4 2026-10-21 Endminlord feat: QuoteVerification 协议 v1.0 + 严格档 + 判据可迁移性实测
+5ce9858 2026-10-20 Endminlord feat: 同步 MCP HTTP 传输（AgentArts 网关用）、图文证据、配音视频、docx
+edf23ec 2026-10-19 Endmin feat: 同步决赛版收口 —— 资产标识、实时抓取、表格抽取、提交导出
+f6418cc 2026-10-19 Endminlord feat: 同步决赛版 —— 工作台 30 个 agent、赛题二引用回查 MCP、九份技术文档

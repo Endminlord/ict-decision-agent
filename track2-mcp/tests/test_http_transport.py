@@ -40,7 +40,7 @@ from ict_track2_mcp.http_server import (  # noqa: E402
 )
 from ict_track2_mcp.server import corpus  # noqa: E402
 
-CHUNK_ID = "be1e65625142f499-0003"
+CHUNK_ID = next(iter(corpus().chunks))
 
 
 def hget(headers: list[tuple[str, str]], name: str) -> str | None:

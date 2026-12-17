@@ -126,7 +126,7 @@ def self_test(root):
         ("N1 从 workbench json 删掉一个工具（L1≠L2、A3 漏覆盖）", MCP_SPECS[0]["json"],
          lambda t: t.replace('"workbench_run_demo"', '"workbench_run_demo_X"')),
         ("N2 篡改 workbench server_sha256", MCP_SPECS[0]["json"],
-         lambda t: t.replace('"8a25cabfccb1ec9f07a7c16c1e897a5c9e9e25db0331fd1c353eee30c7f4afd6"', '"' + "0" * 64 + '"')),
+         lambda t: re.sub(r'("server_sha256"\s*:\s*")[^"]+"', r'\g<1>' + "0" * 64 + '"', t, count=1)),
         ("N3a 文档把 L3 标成「已实现」但实现文件不存在", "ontology/build.py", lambda t: ""),
         ("N3b 实现已存在但文档仍标「未实现」", DOC3,
          # 用正则定位 L3 表格行再改写状态列：不硬编码状态文本，

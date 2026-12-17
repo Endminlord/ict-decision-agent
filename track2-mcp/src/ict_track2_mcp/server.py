@@ -21,7 +21,7 @@ import json
 import sys
 from typing import Any
 
-from .lookup import MIN_QUOTE_CHARS, Corpus
+from .lookup import MIN_QUOTE_CHARS, Corpus, format_verify_result
 
 SERVER_NAME = "ict-track2-mcp"
 SERVER_VERSION = "0.1.0"
@@ -165,150 +165,9 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> tuple[dict, bool]:
             # 11 条的风险静默丢掉，同一条引用因展示参数改判。
             rep = corpus().verify_report(
                 quote, max_hits=int(arguments.get("max_hits", 10) or 10))
-            hits = rep.hits
-            # 区分「逐字命中」与「省略号分段命中」：后者内容确实在语料里，
-            # 但不是逐字原文，调用方（或人）据此决定是否要求模型给原文。
-            verbatim = rep.verbatim
-            # 命中不等于可引用：省略号可以吞掉否定词（语义反转），也可以把相距
-            # 上千字的两段拼起来（拼接）。这两种情况下「内容在语料里」仍然成立，
-            # 但**不能当原文引用** —— 用 partial 表达「在，但不可用」。
-            risk_flags: list[str] = []
-            if rep.omitted_negation:
-                risk_flags.append("omitted_negation")
-            if rep.long_omission:
-                risk_flags.append("long_omission")
-            # 省略号后的短段没参与核验：命中成立，但引用的这部分内容完全没被
-            # 证明过 —— 不能当原文引用（M6）。
-            if rep.dropped_segments:
-                risk_flags.append("unverified_segment")
-            # R1/A2（第二轮对抗）：整句含否定/转折框架而引用不含 —— 引用是
-            # 禁止性条款的一截，读出来是陈述句（原文「不得把规模条件作为资格
-            # 要求」被引成「把规模条件作为资格要求」，语义 180° 反转）。
-            # 这条以前只是 fragment 时的一句 message 提示，非 fragment 时连提示
-            # 都没有（A2 的引用 54 字，`sentence_negation=True` 是死字段）。
-            # 只在**非 fragment** 时升级为风险：短专名（「市场准入负面清单」）
-            # 的命中块里必然混有带否定的邻句，一刀切会把合法引用全部误伤。
-            # 判定用比例而不是存在性：条款片段的命中块几乎全带否定（≈1.0），
-            # 高频短语只是邻句噪声（实测「优化营商环境条例」4.75%、
-            # 「一网通办」10.85%）。用 any 语义会把合法引用全部误伤。
-            if rep.sentence_neg_ratio >= 0.5 and not rep.fragment:
-                risk_flags.append("context_negation")
-            # R1/A5（第二轮对抗）：引用停在「不得少于」这类量词比较词上，原文
-            # 紧接着是数字。数量是这句话的全部信息量 —— 截掉数字后引用只剩
-            # 「要求至少/至多」的骨架，模型可以任意补数而仍显示「逐字可核实」
-            # （A5：17 字，连 fragment 标记都不给）。
-            if rep.dangling_comparison:
-                risk_flags.append("dangling_comparison")
-            # R4（第三轮对抗 A3/A4/A8/H1/B3/O1/O2/B1/B2）：引用是原文的逐字
-            # 子串，但把贴在子串边界外侧的限定语丢掉了 —— 「除银团贷款外，不得…」
-            # 引成「不得…」，「原则上不再依据…」引成「不再依据…」。字面全对，
-            # 范围/条件/例外/强度全丢，返回体与合法引用一模一样。
-            if rep.dropped_qualifiers:
-                risk_flags.append("dropped_qualifier")
-            partial = bool(risk_flags)
-            verified = bool(hits) and not partial
-            # 严格档：把「已检测到、但默认只回传事实」的可疑情形一并判不可引用。
-            # 这三类不做默认拦截的原因各不相同，但都能被同一个比例实测支持：
-            #   fragment          —— 6 字专名（放管服改革）同样短，一刀切误伤合法引用
-            #   generic           —— 区分度低不等于内容假，调用方可能就是要引高频表述
-            #   sentence_negation —— 非片段的合法引用邻句也常带否定（实测噪声 4.75%-10.85%）
-            # 严格档不改变任何检测逻辑，只改变「检测到之后算不算通过」。
-            strict = bool(arguments.get("strict", False))
-            if strict and hits:
-                strict_flags = []
-                if rep.fragment:
-                    strict_flags.append("fragment")
-                if rep.generic:
-                    strict_flags.append("generic")
-                if rep.sentence_negation:
-                    strict_flags.append("context_negation")
-                if strict_flags:
-                    risk_flags = list(dict.fromkeys(risk_flags + strict_flags))
-                    partial = True
-                    verified = False
-            if rep.short:
-                # 「太短不查」不等于「语料里没有」。混用同一句话会把真实的
-                # 4-5 字专名说成编造 —— 把真的说成假的比漏报更糟。
-                msg = (f"引用规范化后仅 {rep.qlen} 字，短于可核验下限"
-                       f"（{MIN_QUOTE_CHARS} 字），无法核验——这不等于语料中"
-                       "不存在，请补充成完整句子再查。")
-            elif not hits:
-                msg = "语料中未找到该引用，不能作为依据使用。"
-            elif "omitted_negation" in risk_flags:
-                words = rep.negation_words
-                msg = ("引用内容在语料中存在，但省略或边界处含否定/转折词（原文侧："
-                       + "、".join(words[:5])
-                       + "），引用把否定框架去掉了，语义可能反转——不能当原文引用。")
-            elif "long_omission" in risk_flags:
-                msg = (f"引用内容在语料中存在，但被省略的原文跨度达 {rep.gap_max} 字"
-                       "（阈值 40），两段原文相距过远，属拼接而非省略——"
-                       "不能当原文引用。")
-            elif "unverified_segment" in risk_flags:
-                msg = (f"引用内容在语料中存在，但省略号后有 {len(rep.dropped_segments)}"
-                       f" 段过短（{'、'.join(rep.dropped_segments[:5])}），"
-                       "短于分段下限、未参与核验——不能当原文引用，"
-                       "请把这些段补成完整句子再查。")
-            elif "dangling_comparison" in risk_flags:
-                msg = ("引用在量词比较词上截断（「不得少于/不超过…」），原文紧接着"
-                       "就是具体数字——数量是这句话的全部信息量，不能当原文引用，"
-                       "请把数字一并引出。")
-            elif "dropped_qualifier" in risk_flags:
-                _kinds = {"exception": "例外", "condition": "条件",
-                          "strength": "限定强度", "scope": "主体范围"}
-                _shown = "、".join(
-                    f"「{d['text']}」（{_kinds.get(d['kind'], d['kind'])}）"
-                    for d in rep.dropped_qualifiers[:4])
-                msg = ("引用内容在语料中存在，但原文在被引用片段旁边还有限定语、"
-                       f"引用没有带上：{_shown}——丢掉限定语会把局部规则读成普遍"
-                       "规则（范围/条件/例外/强度被削掉），不能当原文引用，"
-                       "请连同限定语一起引出。")
-            elif "context_negation" in risk_flags:
-                msg = ("引用内容在语料中存在，但所在原句含否定/转折框架而引用不含"
-                       f"（原句：「{rep.sentence_example[:60]}…」）——引用等于把"
-                       "禁止性表述读成事实陈述，不能当原文引用，请回到原句核对。")
-            elif verbatim:
-                msg = "引用逐字可在语料中核实。"
-            else:
-                msg = ("引用内容可在语料中核实，但为省略写法（含「……」），非逐字——"
-                       "如需精确回查请让模型给出原文。")
-            generic = rep.generic
-            if generic and hits:
-                msg += (f" 注意：该引用命中 {rep.block_hits} 块"
-                        f"（占语料 {rep.specificity:.1%}），区分度低，"
-                        "不宜单独作为依据。")
-            # 短片段：字面在语料里，但证明不了「这句话是这么说的」。若原句还带
-            # 否定框架（「不得出现……破坏营商环境的行为」），引用等于把禁止性
-            # 列举读成事实陈述 —— 这种情况必须说出来，但不改 verified：
-            # 6 字短语（「优化营商环境」）同样短，一刀切会把合法引用误伤。
-            #
-            # 长度用规范化后的 rep.qlen：原始 len() 会被零宽字符撑大，
-            # 末尾加几个 U+200B 就能把 6 字撑到 12 字、把这条警告抹掉。
-            fragment = rep.fragment
-            if fragment and hits:
-                if rep.sentence_negation:
-                    msg += (f" 警告：该引用仅 {rep.qlen} 字，是原句的一截；"
-                            f"所在原句含否定/转折（「{rep.sentence_example[:40]}…」），"
-                            "单独引用可能把禁止性表述读成事实陈述，请回到原句核对。")
-                else:
-                    msg += (f" 提示：该引用仅 {rep.qlen} 字，只能证明这些字"
-                            "在语料中出现过，不能证明整句语境。")
-            return {
-                "quote": quote,
-                "verified": verified,
-                "partial": partial,
-                "verbatim": verbatim,
-                "risk_flags": risk_flags,
-                "match_kinds": rep.match_kinds,
-                "hit_count": rep.matched,
-                "returned_hits": len(hits),
-                "dropped_segments": rep.dropped_segments,
-                "dropped_qualifiers": rep.dropped_qualifiers,
-                "specificity": rep.specificity,
-                "generic": generic,
-                "fragment": fragment,
-                "hits": hits,
-                "message": msg,
-            }, False
+            return format_verify_result(
+                rep, strict=bool(arguments.get("strict", False))
+            ), False
 
         if name == "list_sources":
             raw_top = arguments.get("top")

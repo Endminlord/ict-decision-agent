@@ -1,0 +1,2 @@
+Fresh venv final wheel smoke | 2026-11-03
+PASS: install --no-deps; mcp SDK absent; protocolVersion=2025-03-26; tools/list=3; verify_quote verified=true; exit=0

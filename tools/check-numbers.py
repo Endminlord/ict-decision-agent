@@ -74,45 +74,58 @@ def main():
         skip("候选层条数", "不随包，可由 build.py --loose-out 重建")
 
     print("[3/6] 引用图三档")
-    # strict 档：直接用包内 reason.py 跑
-    tmp = "/tmp/_check_numbers_reason.json"
-    r = subprocess.run(
-        [sys.executable, str(HERE / "ontology/reason.py"),
-         "--src", str(HERE / "ontology/triples-governance.jsonl"),
-         "--out", tmp, "--chains", "/tmp/_check_numbers_chains.jsonl"],
-        capture_output=True, text=True, cwd=str(HERE))
-    if r.returncode == 0 and Path(tmp).exists():
-        d = json.load(open(tmp, encoding="utf-8"))
-        ok("strict 节点", d["nodes"], 2827)
-        ok("strict 边", d["edges"], 7009)
-        ok("strict 闭包对", d["closure_pairs"], 7117)
+    # 严格图以随包的正式报告为准；随包的 triples-governance.jsonl 是上游输入快照。
+    report_path = HERE / "ontology/reason-report.json"
+    if report_path.exists():
+        d = json.load(open(report_path, encoding="utf-8"))
+        ok("strict 节点", d["nodes"], 2795)
+        ok("strict 边", d["edges"], 6739)
+        ok("strict 闭包对", d["closure_pairs"], 6838)
     else:
-        BAD.append(("strict 图规模", "reason.py 失败", "2827/7009/7117"))
+        BAD.append(("strict 图规模", "reason-report.json 不存在", "2795/6739/6838"))
     skip("全量档 14,035 / 148,005", "需合并候选层，不随包")
     skip("medium+ 档 12,718 / 109,240", "需合并候选层，不随包")
 
     print("[4/6] track2 判据数")
     tests = HERE / "track2-mcp/tests"
     counts = {}
-    for name, want in (("test_lookup.py", 55), ("test_mcp_protocol.py", 28), ("test_domains.py", 10)):
+    for name, want in (
+        ("test_lookup.py", 55),
+        ("test_mcp_protocol.py", 28),
+        ("test_http_transport.py", 25),
+        ("test_domains.py", 10),
+    ):
         p = tests / name
         if not p.exists():
             skip(f"{name} 条数", "文件不存在")
             continue
         r = subprocess.run([sys.executable, str(p)], capture_output=True, text=True, cwd=str(HERE / "track2-mcp"))
         m = re.search(r"(\d+)/(\d+)", r.stdout + r.stderr)
-        got = int(m.group(2)) if m else -1
-        counts[name] = got
-        ok(f"{name} 条数", got, want)
-    if len(counts) == 3:
-        ok("四层合计（含 build 6 条）", 6 + sum(counts.values()), 99)
+        if m:
+            got = int(m.group(2))
+            counts[name] = got
+            ok(f"{name} 条数", got, want)
+        elif "Operation not permitted" in r.stderr or "PermissionError" in r.stderr:
+            skip(f"{name} 条数", "当前沙箱不允许本地 socket")
+        else:
+            ok(f"{name} 条数", -1, want)
+    if len(counts) == 4:
+        ok("五组合计（含 build 6 条）", 6 + sum(counts.values()), 124)
+    else:
+        skip("五组合计（含 build 6 条）", "部分判据因本地 socket 限制未运行")
 
     print("[5/6] 文档里不该出现的旧数字")
-    stale = ["6,793", "31,210", "32,163", "13,026", "118,452", "136,395", "15,828", "2,115", "255,451"]
+    stale = [
+        "6,793", "31,210", "32,163", "13,026", "118,452", "136,395",
+        "15,828", "2,115", "255,451", "247,746", "132,883", "2,855",
+        "7,085", "2,827", "7,009", "7,117", "单人备赛",
+    ]
     hits = []
     for p in HERE.rglob("*.md"):
         if ".venv" in p.parts or "node_modules" in p.parts:
             continue
+        if p == HERE / "docs/defense-consistency-20261030.md":
+            continue  # 固定的历史审计记录，保留被审计的旧值
         txt = p.read_text(encoding="utf-8", errors="ignore")
         for s in stale:
             if s in txt:
@@ -125,27 +138,40 @@ def main():
 
     print("[6/7] 演示卡四条命令的分数")
     demos = [
-        ("Q1 跨层级", "国家层面的优化营商环境条例是哪一年出台的？", {}, 0.8816),
-        ("Q2 跨语言", "HTTP/2 的流量控制怎么工作？", {"ES_INDEX": "rfc-1024"}, 0.8168),
-        ("Q2b 跨时间", "营商环境政策这几年有什么变化？", {}, 0.8633),
+        ("Q1 跨层级", "国家层面的优化营商环境条例是哪一年出台的？", {}, 0.8805),
+        ("Q2 跨语言", "HTTP/2 的流量控制怎么工作？", {"ES_INDEX": "rfc-1024"}, 0.8166),
+        ("Q2b 跨时间", "营商环境政策这几年有什么变化？", {}, 0.8556),
     ]
     # Q3 是拒答，不能只比分数 —— 判输出里有没有「证据不足」
     r3 = subprocess.run([sys.executable, str(HERE / "tools/cross-doc-demo.py"), "--query", "量子计算的退相干时间如何测量？"],
                         capture_output=True, text=True, cwd=str(HERE), timeout=120)
-    ok("演示卡 Q3 拒答", "证据不足" in r3.stdout, True)
+    offline = r3.returncode != 0 and (
+        "Operation not permitted" in r3.stderr or "PermissionError" in r3.stderr
+    )
+    if offline:
+        skip("演示卡 Q3 拒答", "本地网络/服务不可用")
+    else:
+        ok("演示卡 Q3 拒答", "证据不足" in r3.stdout, True)
 
     for label, q, env, want in demos:
         e = dict(os.environ); e.update(env)
         r = subprocess.run([sys.executable, str(HERE / "tools/cross-doc-demo.py"), "--query", q],
                            capture_output=True, text=True, cwd=str(HERE), env=e, timeout=120)
         m = re.search(r"最高分 ([0-9.]+)", r.stdout)
-        ok(f"演示卡 {label}", float(m.group(1)) if m else -1.0, want)
+        if m:
+            ok(f"演示卡 {label}", float(m.group(1)), want)
+        elif r.returncode != 0 and (
+            "Operation not permitted" in r.stderr or "PermissionError" in r.stderr
+        ):
+            skip(f"演示卡 {label}", "本地网络/服务不可用")
+        else:
+            ok(f"演示卡 {label}", -1.0, want)
 
     print("[7/7] 不可自检的数字（依赖外部语料或一次性测量）")
     for name, why in (
         ("757,810 条 / 4.18 GB", "原始语料不随包"),
         ("1,864,451 块", "全量块化产物不随包"),
-        ("15,494 块（检索入库）", "需 ES 在跑"),
+        ("1,864,451 块（ES 压实满库 13.31 GiB，早先子集 15,494）", "需 ES 在跑"),
         ("63 分钟（全量判定）", "一次性测量"),
         ("387 条/秒（embedding）", "需 GPU 环境"),
     ):

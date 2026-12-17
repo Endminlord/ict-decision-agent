@@ -15,7 +15,7 @@ from docx import Document
 from docx.shared import Pt, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 
-BASE = Path("/home/endmin/dsh/research/ict-open-source")
+BASE = Path(__file__).resolve().parent.parent
 OUT = BASE / "docs" / "初赛设计文档-draft.docx"
 
 
@@ -199,11 +199,11 @@ def main():
     tbl.rows[0].cells[1].paragraphs[0].add_run("数字锚点").bold = True
     QA = [
         ("图检索准确率？", "G 层 25 题 v4 = 1.00（25/25，三连×2 双盲；演进 v1 0.48 → v2 0.76 → v3 0.96 → v4 1.00）"),
-        ("语料规模？", "757,810 chunks（Apache-2.0，导入中→满库）；rfc-1024 1,739；治理库 42"),
-        ("检索质量？", "MRR 0.8494；X 层 25/25 零漂移；BGE 判序 0.9965；延迟 p50 0.33s"),
+        ("语料规模？", "原始语料 757,810 条（4.18 GB，Apache-2.0）；全量块化 1,864,451 块；ES 主索引压实满库 1,864,451 块（13.31 GiB int8_hnsw）；rfc-1024 1,739；治理库 42"),
+        ("检索质量？", "eval-retrieval gov B 500/500·C 20/20+10/10 / rfc MRR 0.881；eval-stratified M·X·C·G 四层 25/25；GPU FP16 q1_cold 11.18ms / rerank10 8.54ms"),
         ("校准阈值？", "τ=0.8505（域内 92% / 域外 72%）；0.75 档=100%/40%，拍板待定"),
-        ("护栏拒答？", "稠密护栏 0.75 拒答阈 + 词面落地核验；域外即拒；R 层门控 FAIL 如实报（p=0.0625，n=25 功效不足，满库后重裁）"),
-        ("工程测试？", "make test 118/118；分层评测 R/M/X/C/G 五层逐题 rows；check-consistency 10/10（2,013 边 / 1,865 实体）"),
+        ("护栏拒答？", "conformal 阈值 τ=0.8505 + 中文 0.80 稠密地板 + bge-reranker-base 精排 + 词面落地联合门控；X 层 25/25（对比基线 Wilcoxon p=0.015625）"),
+        ("工程测试？", "make test 124/124；分层评测 R/M/X/C/G 五层逐题 rows；check-consistency 10/10（30,536 边 / 14,880 实体）；Track2 SQLite verify_miss p50 0.174ms"),
         ("安全性引用？", "SAGE(2609.36043) 配对 ledger；SkillFlow(2604.17308) 高使用≠高效用；SkillPoison(2610.07645) 95.71% ASR → 只记录不判定"),
         ("原创性？", "三层治理优化方案与元框架 EL 均为本人设计；EL = 方法论上游 + 数据源，参赛主体为基于 Nexent 的政务决策智能体"),
     ]

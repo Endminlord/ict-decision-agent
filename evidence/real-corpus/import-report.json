@@ -1,0 +1,13 @@
+{
+  "index": "4-1965d2f3ed50446b8cf5cea5e7404a70",
+  "src": "/home/endmin/dsh/research/mfg-real-corpus/chunks/chunks.jsonl",
+  "offset": 0,
+  "submitted": 2109,
+  "indexed": 2109,
+  "failed_batches": 0,
+  "fails": [],
+  "elapsed_s": 96.7,
+  "docs_per_s": 21.8,
+  "batch": 100,
+  "dry_run": false
+}

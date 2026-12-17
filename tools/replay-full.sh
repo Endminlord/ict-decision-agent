@@ -3,7 +3,7 @@
 # 【红线】仅当主库导入完成后执行；未满库跑此脚本违反既定口径
 # 用法：bash tools/replay-full.sh   （预计 10-20 分钟）
 set -e
-cd /home/endmin/dsh/research/ict-open-source
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TS=$(date +%Y%m%d-%H%M)
 
 COUNT=$(bash tools/es-count.sh)

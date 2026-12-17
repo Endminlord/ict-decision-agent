@@ -2,7 +2,7 @@
 # a2-gate.sh — A2 分数级正式 A/B 一键门控（满库 replay 之后跑）
 # 用法：bash tools/a2-gate.sh [TS]   （TS 缺省=自动找最新 full-*-*.json）
 set -e
-cd /home/endmin/dsh/research/ict-open-source
+cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BASE_M="evidence/eval-stratified-20261027-hybrid.json"
 BASE_X="evidence/eval-stratified-20261027-hybrid.json"
 if [ -n "$1" ]; then

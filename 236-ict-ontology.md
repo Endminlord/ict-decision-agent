@@ -97,7 +97,7 @@ sha256sum ontology/schema.json ontology/build.py   # 换词表后
   ③ **证据里带书名号**：medium 13.8%、low 31.9%，方向还是反的（`is_doc_name` 本来就把「带书名号但形态不像文档」的降到 low）。
   ⇒ 结论：**「块内共现」这个判据本身就只能给到低置信度**，提高精度需要句法分析（判断「本文档引用了它」还是「本文档提到了它」），不是加一两个规则能解决的。所以 `review.py` 不做自动过滤，只做**注意力分配**：`--doc-names` 标出 object 在语料里有没有同名文档、`--sort suspicious` 把最短 object + 最短证据排前面、`--predicate/--confidence` 缩小范围。判断权交回人。
 - **未接 LLM 补召回**：`build.py` 的 docstring 里留了 `--prompt-candidates` 的钩子，但本轮没实现。
-- **未做 OWL 级本体推理**：`schema.json` 标了 `cites` 可传递，**传递闭包已经跑了**（`reason.py:79 closure()`，3 跳 171,552 对（**全量口径**；强证据层 7,117 对），判据 R1–R4 全过，见 `237-ict-ontology-reasoning.md` §3）；没做的是 OWL 那类基于类层次与公理的推理（如「地方性法规 ⊆ 法规」的继承）。
+- **未做 OWL 级本体推理**：`schema.json` 标了 `cites` 可传递，**传递闭包已经跑了**（`reason.py:79 closure()`，3 跳 171,552 对（**全量口径**；强证据层 6,838 对），判据 R1–R4 全过，见 `237-ict-ontology-reasoning.md` §3）；没做的是 OWL 那类基于类层次与公理的推理（如「地方性法规 ⊆ 法规」的继承）。
 - **语料侧仍是子集**：本轮用前 60,000 块（全量 1,864,451 块）。
 
 ## 8. 复跑

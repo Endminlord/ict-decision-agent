@@ -29,6 +29,38 @@ CORPUS = os.environ.get("ICT_CORPUS", "/home/endmin/dsh/research/ict-corpus-chun
 ONTO = Path("/home/endmin/dsh/research/ontology")
 RITUAL_Q = "乡镇人民政府政务公开有哪些要求？"
 
+_FAST_VERIFIER = None
+_FAST_VERIFIER_TRIED = False
+
+
+def _get_fast_verifier():
+    """Lazily attach track2-mcp's <1ms SQLite FTS5/trigram FastQuoteVerifier if available."""
+    global _FAST_VERIFIER, _FAST_VERIFIER_TRIED
+    if _FAST_VERIFIER_TRIED:
+        return _FAST_VERIFIER
+    _FAST_VERIFIER_TRIED = True
+    try:
+        t2_src = HERE.parent / "track2-mcp" / "src"
+        if t2_src.is_dir() and str(t2_src) not in sys.path:
+            sys.path.insert(0, str(t2_src))
+        from ict_track2_mcp.lookup import FastQuoteVerifier
+        corpus_abs = os.path.abspath(CORPUS)
+        cands = [
+            os.environ.get("ICT_TRACK2_FULL_DB") or "",
+            os.environ.get("ICT_TRACK2_DB") or "",
+            corpus_abs + ".fts5.db",
+            os.path.join(os.path.dirname(corpus_abs), "chunks_fts5.db"),
+        ]
+        for dbp in cands:
+            if dbp and os.path.isfile(dbp):
+                v = FastQuoteVerifier(dbp)
+                if v.backend == "sqlite":
+                    _FAST_VERIFIER = v
+                    break
+    except Exception:
+        _FAST_VERIFIER = None
+    return _FAST_VERIFIER
+
 
 def die(msg):
     print("✗ " + msg)
@@ -129,11 +161,11 @@ def _fingerprint(text):
 
 
 def deep_verify(cid, core):
-    """双通道对账：ES 通道（生产 MCP）vs 本地语料文件通道，凭内容指纹认亲。
+    """双通道对账：ES 通道（生产 MCP）vs 本地语料通道，凭内容指纹认亲。
 
     ES 的 _id 是入库时自动生成的，与语料文件里的 chunk_id 不同名——
-    所以不看 ID，抽 ES 正文中段做指纹到 4.2GB 语料文件里 grep，命中后
-    再做全内容空白不敏感比对。两条独立通道对上，才是"真在库里"。
+    所以不看 ID，抽 ES 正文中段做指纹到全量本地语料里验证，命中后
+    再做全内容空白不敏感比对。优先走 <1ms SQLite FTS5 索引，无库时回退 grep。
     """
     es = mcp_call("retrieval_trace_source", {"chunk_id": cid})
     if not es.get("found"):
@@ -141,6 +173,19 @@ def deep_verify(cid, core):
     fp = _fingerprint(es.get("content") or "")
     if not fp:
         return {"ok": False, "why": "无法构造内容指纹"}
+    fv = _get_fast_verifier()
+    if fv is not None:
+        rep = fv.verify_report(fp, max_hits=20)
+        for h in rep.hits:
+            ch = fv.lookup(h["chunk_id"])
+            if ch is not None and _norm(ch.text) == _norm(es.get("content")):
+                return {"ok": True, "why": "", "local_chars": len(ch.text), "es_chars": es.get("content_chars")}
+        if rep.hits:
+            ch = fv.lookup(rep.hits[0]["chunk_id"])
+            local_c = ch.text if ch else ""
+            return {"ok": False, "why": "两通道内容空白归一后仍不一致",
+                    "local_chars": len(local_c), "es_chars": es.get("content_chars")}
+        return {"ok": False, "why": "本地语料文件未命中内容指纹"}
     try:
         r = subprocess.run(["grep", "-m1", "-F", fp, CORPUS],
                            capture_output=True, text=True, timeout=90)
@@ -216,17 +261,21 @@ class JudgeIndex:
 
 
 def live_check(triple, core):
-    """独立回查：语料文件按 chunk_id 精确取块 + 证据片段空白归一后落文。
-
-    为什么不走 ES：本体出处锚的是语料文件的 chunk_id（如 6714f6a3…-0000），
-    ES 的 _id 是入库时自动生成的另一套——查 ES 必 404。语料文件本来就是
-    入库源头，回查它=回查真相源，且不受导入期 ES 抖动影响。
-    """
+    """独立回查：按 chunk_id 精确取块 + 证据片段空白归一后落文（<1ms SQLite 索引优先，无索引回退 grep）。"""
     prov = triple.get("provenance") or {}
     cid = prov.get("chunk_id")
     ev = _norm(prov.get("evidence"))
     if not cid:
         return False, "无 chunk_id"
+    fv = _get_fast_verifier()
+    if fv is not None:
+        ch = fv.lookup(cid)
+        if ch is None:
+            return False, "语料文件无此 chunk_id"
+        text = _norm(ch.text)
+        if ev and ev in text:
+            return True, "语料索引命中该块（<1ms），证据片段空白归一后逐字落在原文（%d 字窗）" % len(ev)
+        return False, "证据片段未落在该块原文内"
     pat = '"chunk_id": "%s"' % cid
     try:
         r = subprocess.run(["grep", "-m1", "-F", pat, CORPUS],

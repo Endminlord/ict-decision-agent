@@ -40,14 +40,20 @@ STAMP=$(date +%Y%m%d-%H%M)
 NAME="ict-material-${STAMP}"
 TARBALL="${OUT_DIR}/${NAME}.tar.gz"
 
-echo "[2/3] 打包（排除 .venv / __pycache__ / *.pyc / *.bak-* / 候选层）"
-tar czf "$TARBALL" \
-  --exclude='.venv' \
-  --exclude='__pycache__' \
-  --exclude='*.pyc' \
-  --exclude='*.bak-*' \
-  --exclude='ontology/triples-governance-loose.jsonl' \
-  -C "$(dirname "$PKG")" "$(basename "$PKG")"
+echo "[2/3] 打包清单中的交付文件（不含 .git / 未清单文件 / 候选层）"
+LIST_FILE=$(mktemp)
+trap 'rm -f "$LIST_FILE"' EXIT
+BASE=$(basename "$PKG")
+{
+  printf '%s\n' "$BASE/MANIFEST.sha256"
+  sed -E 's/^[0-9a-f]{64}  //' "$PKG/MANIFEST.sha256" | sed "s|^|$BASE/|"
+} > "$LIST_FILE"
+EXPECTED=$(( $(wc -l < "$PKG/MANIFEST.sha256") + 1 ))
+ACTUAL=$(wc -l < "$LIST_FILE")
+[ "$ACTUAL" -eq "$EXPECTED" ] || { echo "文件清单构造失败：$ACTUAL != $EXPECTED" >&2; exit 1; }
+tar czf "$TARBALL" -C "$(dirname "$PKG")" -T "$LIST_FILE"
+rm -f "$LIST_FILE"
+trap - EXIT
 
 echo "[3/3] 核对产物"
 SIZE=$(du -h "$TARBALL" | cut -f1)

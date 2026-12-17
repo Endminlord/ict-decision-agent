@@ -6,19 +6,19 @@
   "enabled": true,
   "framework": "fastmcp 2.14.7",
   "server_file": "retrieval-mcp-server.py",
-  "server_sha256": "cb4090edf8ba9e2d7d3862f43a4a57c4328166e01eb244caf08c5a9338f7d25d",
+  "server_sha256": "f3904ad80f58c4e2cf6c4b0ab2c755c5f8aa4eecec1d5585452438f7ca12e3c6",
   "run": "systemd user unit ~/.config/systemd/user/retrieval-mcp.service (enabled+active, Restart=always), 0.0.0.0:8793, path /mcp",
   "tools": [
     {
       "name": "retrieval_cross_doc",
-      "description": "政务/政策语料多跳检索：语义召回 + 法规名/发文机关/年份规则抽取 + 实体二次检索，返回带出处锚的链条；证据不足时返回 insufficient=true。",
+      "description": "政务/政策语料多跳检索：Hop-1 共形门控(τ=0.8505)+IDF词面覆盖+bge-reranker-base精排+Aho-Corasick GraphRAG注入，单次返回完整验证正文、偏移、元数据与Track2引用核验状态；证据不足时短路拒答返回 insufficient_evidence=true。",
       "params": {
         "query": {
           "type": "string"
         },
         "hops": {
           "type": "int",
-          "default": 3
+          "default": 2
         },
         "top_k": {
           "type": "int",
@@ -26,10 +26,17 @@
         }
       },
       "returns": {
+        "insufficient_evidence": "bool",
         "insufficient": "bool",
         "max_score": "float",
-        "chains": [
-          "{chunk_id, doc_id, char_offset, title, date, level, score, grounded}"
+        "hop1_max_score": "float",
+        "conformal_tau": "float",
+        "grounded_rings": "int",
+        "track2_verified_rings": "int",
+        "graph_rings_added": "int",
+        "rerank_active": "bool",
+        "rings": [
+          "{hop, chunk_id, corpus_chunk_id, doc_id, char_offset, title, date, level, score, rerank_score, lex_cov, grounded, content, content_chars, via, quote_verification}"
         ],
         "levels": [
           "string"
@@ -42,7 +49,7 @@
     },
     {
       "name": "retrieval_trace_source",
-      "description": "按 chunk_id 回查原文片段（决策溯源）：返回该块在源文档中的连续原文。",
+      "description": "按 chunk_id（兼容 ES _id 与语料 corpus chunk_id）回查原文片段、偏移与元数据，并附 Track2 引用核验状态。",
       "params": {
         "chunk_id": {
           "type": "string"
@@ -50,22 +57,36 @@
       },
       "returns": {
         "found": "bool",
-        "text": "string",
+        "chunk_id": "string",
+        "corpus_chunk_id": "string",
+        "doc_id": "string",
+        "char_offset": "int",
+        "content": "string",
+        "content_chars": "int",
         "title": "string",
-        "date": "string"
+        "date": "string",
+        "quote_verification": "dict"
       },
       "nexent_tool_id": 39
     },
     {
       "name": "retrieval_corpus_stats",
-      "description": "语料与索引统计：已入库块数、清洗后文档数、总块数、embedding 服务状态。",
-      "params": {},
+      "description": "O(1) 清单统计（mtime/size 校验 <2ms）+ ES 已入库块数 + embedding/rerank 服务与 Track2 全库核验器状态。",
+      "params": {
+        "include_services": {
+          "type": "bool",
+          "default": true
+        }
+      },
       "returns": {
         "indexed_docs": "int",
         "cleaned_docs": "int",
         "total_chunks": "int",
-        "embedding": {
-          "ok": "bool",
+        "manifest_ms": "float",
+        "track2_verifier": "dict",
+        "embedding_service": {
+          "status": "string",
+          "model": "string",
           "dim": "int"
         }
       },

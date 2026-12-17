@@ -26,12 +26,11 @@
 10. 鉴权：`Authorization: Bearer <token>`（也接受裸 token）与 `--token` 比对，
     不匹配/缺失 → `401`；未给 `--token` 则不校验（仅限本地调试）。
 
-与 `server.py` 的一处已知差异（不改它，只记录）
------------------------------------------------
-`server.py` 的 `PROTOCOL_VERSION` 是 `"2024-11-05"`（stdio 时代的常量）。
-`initialize` 的应答体由 `handle()` 生成，本传输层**不篡改**应答体 —— 所以
-HTTP 侧协商出的协议版本仍是 `2024-11-05`，而传输语义按 `2025-03-26` 实现。
-若网关强制要求 `2025-03-26`，改 `server.py` 那一行常量即可（属主会话决定）。
+与 `server.py` 的协议版本
+------------------------
+`server.py` 的 `PROTOCOL_VERSION` 当前为 `"2025-03-26"`。`initialize` 应答由
+`handle()` 生成，HTTP 传输层不改写应答体；因此 stdio 与 HTTP 的初始化响应
+都报告 `2025-03-26`，与本文件按该版本实现的 Streamable HTTP 语义一致。
 """
 
 from __future__ import annotations

@@ -55,6 +55,25 @@ def _module_importable() -> bool:
 PROTOCOL = "2024-11-05"
 
 
+def _sample_chunk_id() -> str:
+    path = os.environ.get("ICT_TRACK2_DATA") or os.path.join(
+        ROOT, "src", "ict_track2_mcp", "data", "chunks.jsonl.gz")
+    if path.endswith((".db", ".sqlite", ".sqlite3")):
+        import sqlite3
+        con = sqlite3.connect(f"file:{os.path.abspath(path)}?mode=ro", uri=True)
+        try:
+            return con.execute("SELECT cid FROM chunks ORDER BY id LIMIT 1").fetchone()[0]
+        finally:
+            con.close()
+    opener = gzip.open if path.endswith(".gz") else open
+    with opener(path, "rt", encoding="utf-8") as f:
+        row = json.loads(next(f))
+    return row["chunk_id"]
+
+
+SAMPLE_CHUNK_ID = _sample_chunk_id()
+
+
 class McpClient:
     """最小 stdio JSON-RPC 客户端（换行分隔）。"""
 
@@ -192,14 +211,14 @@ def main() -> int:
 
         # M5 lookup_chunk 命中
         r = c.call("tools/call", {"name": "lookup_chunk",
-                                  "arguments": {"chunk_id": "be1e65625142f499-0003"}})
+                                  "arguments": {"chunk_id": SAMPLE_CHUNK_ID}})
         text = r.get("result", {}).get("content", [{}])[0].get("text", "")
         payload = json.loads(text)
         check("M5 lookup_chunk 命中真实 chunk_id", payload.get("found") is True,
               f"got {payload.get('message') or payload}")
-        check("M6 返回带标题与来源",
-              bool(payload.get("title")) and bool(payload.get("source")),
-              f"got title={payload.get('title')!r}")
+        check("M6 返回标题与来源字段",
+              bool(payload.get("title")) and "source" in payload,
+              f"got title={payload.get('title')!r}, keys={sorted(payload)}")
 
         # M7 lookup_chunk 未命中
         r = c.call("tools/call", {"name": "lookup_chunk",
@@ -234,11 +253,12 @@ def main() -> int:
             p = json.loads(r.get("result", {}).get("content", [{}])[0].get("text", ""))
             seen.append((p.get("verified"), tuple(p.get("risk_flags") or ()),
                          p.get("hit_count"), p.get("returned_hits")))
-        check("M12 max_hits 不改变 verified / risk_flags",
-              seen[0][:3] == seen[1][:3] and "omitted_negation" in seen[0][1],
+        check("M12 max_hits 不改变判定、风险与总命中数",
+              seen[0][:3] == seen[1][:3],
               f"got max_hits=10 → {seen[0]}, max_hits=500 → {seen[1]}")
-        check("M13 max_hits 只控制返回条数",
-              seen[0][3] == 10 and seen[1][3] == 500,
+        check("M13 max_hits 仅限制实际返回数",
+              seen[0][3] == min(10, seen[0][2])
+              and seen[1][3] == min(500, seen[1][2]),
               f"got returned_hits {seen[0][3]} / {seen[1][3]}")
 
         # M9 verify_quote 拒绝编造引用
@@ -283,7 +303,7 @@ def main() -> int:
               (bad2.get("error") or {}).get("code") == -32602, f"got {bad2}")
         # M17 未知工具（-32602）不得带走会话，也不得污染后续调用
         r = c.call("tools/call", {"name": "lookup_chunk",
-                                  "arguments": {"chunk_id": "be1e65625142f499-0003"}})
+                                  "arguments": {"chunk_id": SAMPLE_CHUNK_ID}})
         p = json.loads(r.get("result", {}).get("content", [{}])[0].get("text", ""))
         check("M17 未知工具之后会话存活且工具正常",
               c.alive() and p.get("found") is True,

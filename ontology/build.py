@@ -9,11 +9,25 @@
       → 人工确认闸门（confidence 分级，见 schema.json review_gate）。
 """
 import argparse
+import bisect
+from collections import deque
+import hashlib
 import json
+import multiprocessing
 import os
+from pathlib import Path
 import re
 import sys
-from pathlib import Path
+
+try:
+    import orjson as _orjson
+    def _json_loads(raw):
+        return _orjson.loads(raw)
+except ImportError:
+    def _json_loads(raw):
+        if isinstance(raw, (bytes, bytearray)):
+            raw = raw.decode("utf-8")
+        return json.loads(raw)
 
 SCHEMA_PATH = Path(__file__).with_name("schema.json")
 SENT_SPLIT = re.compile(r"[。；！？\n]+")
@@ -56,25 +70,113 @@ def validate_schema(schema):
     return schema
 
 
+class _AhoCorasick:
+    """Pure-Python Aho-Corasick multi-pattern matcher for single-pass linear scanning."""
+
+    __slots__ = ("goto", "fail", "out")
+
+    def __init__(self, patterns: list[str] | tuple[str, ...] = ()) -> None:
+        self.goto: list[dict[str, int]] = [{}]
+        self.fail: list[int] = [0]
+        self.out: list[list[tuple[str, int]]] = [[]]
+        for pat in patterns:
+            if pat:
+                self._add(pat)
+        self._build()
+
+    def _add(self, pat: str) -> None:
+        st = 0
+        for ch in pat:
+            nxt = self.goto[st].get(ch)
+            if nxt is None:
+                nxt = len(self.goto)
+                self.goto[st][ch] = nxt
+                self.goto.append({})
+                self.fail.append(0)
+                self.out.append([])
+            st = nxt
+        self.out[st].append((pat, len(pat)))
+
+    def _build(self) -> None:
+        q: deque[int] = deque()
+        for ch, nxt in self.goto[0].items():
+            self.fail[nxt] = 0
+            q.append(nxt)
+        while q:
+            r = q.popleft()
+            for ch, s in self.goto[r].items():
+                q.append(s)
+                f = self.fail[r]
+                while f and ch not in self.goto[f]:
+                    f = self.fail[f]
+                self.fail[s] = self.goto[f].get(ch, 0)
+                if self.out[self.fail[s]]:
+                    self.out[s].extend(self.out[self.fail[s]])
+
+    def first_positions(self, text: str) -> dict[str, int]:
+        """Return {pattern: earliest_start_offset} in one O(len(text)) pass."""
+        first: dict[str, int] = {}
+        st = 0
+        goto = self.goto
+        fail = self.fail
+        out = self.out
+        for i, ch in enumerate(text):
+            while st and ch not in goto[st]:
+                st = fail[st]
+            st = goto[st].get(ch, 0)
+            if out[st]:
+                for pat, plen in out[st]:
+                    if pat not in first:
+                        first[pat] = i - plen + 1
+        return first
+
+
+def _compile_alternation(items: list[str] | tuple[str, ...]) -> re.Pattern | None:
+    clean = [s for s in dict.fromkeys(items) if s]
+    if not clean:
+        return None
+    clean.sort(key=len, reverse=True)
+    return re.compile("|".join(re.escape(s) for s in clean))
+
+
 class Extractor:
-    """行业无关的抽取器：所有词面知识都从 terms 编译成正则。"""
+    """行业无关的抽取器：所有词面知识都从 terms 编译成正则与单遍自动机。"""
 
     def __init__(self, terms, schema):
         self.t = terms
         self.schema = schema
-        op = re.escape(terms["doc_open"])
-        cl = re.escape(terms["doc_close"])
+        self.doc_open = terms["doc_open"]
+        self.doc_close = terms["doc_close"]
+        op = re.escape(self.doc_open)
+        cl = re.escape(self.doc_close)
         self.re_doc = re.compile(op + r"([^" + cl + r"]{3,80})" + cl)
-        suf = "|".join(re.escape(s) for s in sorted(terms["doc_suffixes"], key=len, reverse=True))
+
+        doc_sufs = sorted(terms["doc_suffixes"], key=len, reverse=True)
+        suf = "|".join(re.escape(s) for s in doc_sufs)
         self.re_doc_suffix = re.compile(r"([\u4e00-\u9fff]{2,30}(?:" + suf + r"))")
-        org = "|".join(re.escape(s) for s in sorted(terms["org_suffixes"], key=len, reverse=True))
+        self._re_doc_suf_any = re.compile(suf) if suf else None
+
+        org_sufs = sorted(terms["org_suffixes"], key=len, reverse=True)
+        org = "|".join(re.escape(s) for s in org_sufs)
         self.re_org = re.compile(r"([\u4e00-\u9fff]{2,20}(?:" + org + r"))")
-        # 地名：**白名单匹配**（词表 region_names）。地名是封闭集合，用后缀正则去猜
-        # 出来的 2/3 都是碎片（「印发南宁市」「资者对上市」「次全会暨省」）。
-        # region_suffixes 保留在词表里只作编写白名单时的提示，代码不消费。
+        self._re_org_suf_any = re.compile(org) if org else None
+
+        # Precompiled tuples & C-level alternation regexes for fast filtering
+        self._org_bad_prefix_t = tuple(terms.get("org_bad_prefix") or ())
+        self._org_suffixes_t = tuple(terms.get("org_suffixes") or ())
+        self._org_bad_suffix_t = tuple(terms.get("org_bad_suffix") or ())
+        self._re_org_bad_infix = _compile_alternation(terms.get("org_bad_infix") or ())
+
+        # 地名：**白名单匹配**（词表 region_names）。单遍 Aho-Corasick 匹配。
         self.region_names = sorted(set(terms.get("region_names") or []), key=len, reverse=True)
+        self._ac_regions = _AhoCorasick(self.region_names) if self.region_names else None
+        self._re_regions_any = _compile_alternation(self.region_names)
+
         self.re_doc_no = re.compile(r"([\u4e00-\u9fff]{0,6}(?:发|办发|政发|府发|令)?[〔\[]\d{4}[〕\]]\s*\d+\s*号)")
         self.re_ymd = re.compile(r"(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日")
+        eff_pats = "|".join(re.escape(p.split("{ymd}")[-1]) for p in terms.get("effective_patterns") or ["起施行"])
+        self.re_effective = re.compile(r"(自|于)?\s*" + self.re_ymd.pattern + r"\s*(起)?\s*(" + eff_pats + r")")
+
         self.verbs = {
             "cites": terms["cite_verbs"],
             "amends": terms["amend_verbs"],
@@ -83,48 +185,79 @@ class Extractor:
         if terms.get("impl_verbs"):
             self.verbs["implements"] = terms["impl_verbs"]
         self.re_verbs = {k: re.compile("|".join(re.escape(v) for v in vs)) for k, vs in self.verbs.items()}
+        all_verbs = [v for vs in self.verbs.values() for v in vs]
+        self._re_any_verb = _compile_alternation(all_verbs)
+
         self.stop = set(terms.get("stop_entities") or [])
+
+        # Precompile is_doc_name helpers & memo cache
+        self._doc_min_len = terms.get("doc_name_min_len", 6)
+        self._doc_weak_min_len = terms.get("doc_name_weak_min_len", 8)
+        self._doc_hard_t = tuple(terms.get("doc_name_hard_bad_prefix") or terms.get("doc_name_bad_prefix") or ())
+        self._doc_soft_t = tuple(terms.get("doc_name_soft_bad_prefix") or ())
+        self._re_proper = _compile_alternation(terms.get("doc_name_proper_markers") or ())
+
+        def _split_sufs(sufs):
+            s1 = tuple(s for s in sufs if len(s) == 1)
+            sm = _compile_alternation([s for s in sufs if len(s) != 1])
+            return s1, sm
+
+        self._strong_s1, self._strong_sm = _split_sufs(terms.get("doc_suffixes_strong") or ())
+        self._weak_s1, self._weak_sm = _split_sufs(terms.get("doc_suffixes_weak") or ())
+        self._doc_name_cache: dict[str, bool] = {}
+
+        # Concept seeds: single-pass Aho-Corasick + C pre-filter
+        self._concept_seeds = [c for c in (terms.get("concept_seeds") or []) if c]
+        self._re_concepts_any = _compile_alternation(self._concept_seeds)
+        self._ac_concepts = _AhoCorasick(self._concept_seeds) if self._concept_seeds else None
+
+        # Per-worker doc_id -> asset_id cache
+        self._asset_cache: dict[str, str] = {}
 
     # ---------- 实体 ----------
     def docs_in(self, text):
         """返回 [(规范名, 块内起点, 块内终点)]；书名号优先，其次是裸后缀词。"""
         out, seen = [], set()
-        for m in self.re_doc.finditer(text):
-            name = m.group(1).strip()
-            if name and name not in seen:
-                seen.add(name)
-                out.append((name, m.start(), m.end()))
-        for m in self.re_doc_suffix.finditer(text):
-            name = m.group(1).strip()
-            if name and name not in seen and len(name) >= 4:
-                seen.add(name)
-                out.append((name, m.start(), m.end()))
+        if self.doc_open in text:
+            for m in self.re_doc.finditer(text):
+                name = m.group(1).strip()
+                if name and name not in seen:
+                    seen.add(name)
+                    out.append((name, m.start(), m.end()))
+        if self._re_doc_suf_any is not None and self._re_doc_suf_any.search(text):
+            for m in self.re_doc_suffix.finditer(text):
+                name = m.group(1).strip()
+                if name and name not in seen and len(name) >= 4:
+                    seen.add(name)
+                    out.append((name, m.start(), m.end()))
         return out
 
     def orgs_in(self, text):
         """机关名过滤：长度、坏前缀（「研究部署」）、非机构结尾（「日外交部」）。"""
+        if self._re_org_suf_any is None or not self._re_org_suf_any.search(text):
+            return []
         out, seen = [], set()
-        bad = tuple(self.t.get("org_bad_prefix") or [])
+        bad = self._org_bad_prefix_t
+        infix_re = self._re_org_bad_infix
+        sufs_t = self._org_suffixes_t
+        bad_sufs_t = self._org_bad_suffix_t
         for m in self.re_org.finditer(text):
             name = m.group(1).strip()
-            if not name or name in seen or name in self.stop or len(name) < 4:
+            if not name or name in seen or name in self.stop:
+                continue
+            nlen = len(name)
+            if nlen < 4 or nlen > 14:
                 continue
             if bad and name.startswith(bad):
                 continue
-            if name[0].isdigit() or name[0] in ("日", "月", "年"):
+            c0 = name[0]
+            if c0.isdigit() or c0 in ("日", "月", "年"):
                 continue
-            # 机关名长度上限：贪婪正则 {2,20} 会把「习近平总书记在中共中央政治局」整串吞进来
-            if len(name) > 14:
+            if infix_re is not None and infix_re.search(name):
                 continue
-            # 机关名不得含虚词 / 动词 / 人称：正则从任意位置起贪婪匹配，「按照国务院」
-            # 「来到黑龙江农垦建三江管理局」「需要国家有关部」都会成为候选
-            if any(w in name for w in self.t.get("org_bad_infix") or []):
+            if not sufs_t or not name.endswith(sufs_t):
                 continue
-            # 机关名必须以机构后缀结尾，否则「国务院决策部署」这类短语会被当成机关；
-            # 且不得以「部署 / 决策 / 安排」等非机构词结尾（单字后缀「署」会把「部署」放进来）
-            if not any(name.endswith(suf) for suf in self.t.get("org_suffixes") or []):
-                continue
-            if any(name.endswith(suf) for suf in self.t.get("org_bad_suffix") or []):
+            if bad_sufs_t and name.endswith(bad_sufs_t):
                 continue
             seen.add(name)
             out.append((name, m.start(), m.end()))
@@ -135,57 +268,58 @@ class Extractor:
                 for m in self.re_ymd.finditer(text)]
 
     def regions_in(self, text):
-        """地名抽取：词表白名单匹配（长名优先，避免「北京市」被「北京市朝阳区」这类长名截断后重复计）。
-        词表没声明 region_names 的行业直接返回空 —— 代码不含任何地名。"""
-        out, seen = [], set()
-        for name in self.region_names:
-            if name in seen:
-                continue
-            off = text.find(name)
-            if off >= 0:
-                seen.add(name)
-                out.append((name, off, off + len(name)))
+        """地名抽取：单遍 Aho-Corasick 白名单匹配（保序，代码不含任何地名）。"""
+        if self._ac_regions is None or self._re_regions_any is None or not self._re_regions_any.search(text):
+            return []
+        first = self._ac_regions.first_positions(text)
+        out = [(name, first[name], first[name] + len(name))
+               for name in self.region_names if name in first]
         out.sort(key=lambda x: x[1])
         return out
 
     def is_doc_name(self, name):
-        """书名号里也可能只是普通短语（「按照规定」「制定本办法」）。
-        判据：① 长度门槛；② 不以动词/介词等坏前缀开头；③ 命中强后缀，或命中弱后缀但足够长。
-        强/弱后缀与坏前缀都来自词表，代码不写死任何行业词。"""
-        t = self.t
-        if len(name) < t.get("doc_name_min_len", 6):
-            return False
-        hard = t.get("doc_name_hard_bad_prefix") or t.get("doc_name_bad_prefix") or []
-        soft = t.get("doc_name_soft_bad_prefix") or []
-        if any(name.startswith(p) for p in hard):
-            return False
-        # 中文列举标记「等」出现在名字前半部分 ⇒ 「XX等YY」是列举，不是文档名。
-        # 抽检证据：「后勤保障等执行方案」「有关全国专业标准等文件」都被当成了文档。
-        # 后半部分的「等」放行，因为《XX等N项制度》这类合并文件名是真的。
-        if "等" in name and name.index("等") < len(name) / 2:
-            return False
-        if any(name.startswith(p) for p in soft):
-            # 软前缀只在没有专有标记时才算假阳：「推进中国式现代化的决定」是真文档名
-            if not any(k in name for k in t.get("doc_name_proper_markers") or []):
-                return False
-        def hit(suffixes):
-            # 单字后缀（如「法」）必须结尾匹配，否则「合法权益」里的「法」会造成假阳
-            for suf in suffixes:
-                if len(suf) == 1:
-                    if name.endswith(suf):
-                        return True
-                elif suf in name:
-                    return True
-            return False
+        """书名号里也可能只是普通短语（「按照规定」「制定本办法」）。"""
+        cached = self._doc_name_cache.get(name)
+        if cached is not None:
+            return cached
+        res = self._compute_is_doc_name(name)
+        if len(self._doc_name_cache) < 100000:
+            self._doc_name_cache[name] = res
+        return res
 
-        if hit(t.get("doc_suffixes_strong") or []):
+    def _compute_is_doc_name(self, name):
+        nlen = len(name)
+        if nlen < self._doc_min_len:
+            return False
+        if self._doc_hard_t and name.startswith(self._doc_hard_t):
+            return False
+        if "等" in name and name.index("等") < nlen / 2:
+            return False
+        if self._doc_soft_t and name.startswith(self._doc_soft_t):
+            if self._re_proper is None or not self._re_proper.search(name):
+                return False
+
+        if (self._strong_s1 and name.endswith(self._strong_s1)) or (
+            self._strong_sm is not None and self._strong_sm.search(name)
+        ):
             return True
-        if hit(t.get("doc_suffixes_weak") or []):
-            return len(name) >= t.get("doc_name_weak_min_len", 8)
+        if (self._weak_s1 and name.endswith(self._weak_s1)) or (
+            self._weak_sm is not None and self._weak_sm.search(name)
+        ):
+            return nlen >= self._doc_weak_min_len
         return False
 
     def doc_numbers_in(self, text):
         return [m.group(1).strip() for m in self.re_doc_no.finditer(text)]
+
+    def _asset_id(self, doc_id) -> str:
+        key = str(doc_id)
+        aid = self._asset_cache.get(key)
+        if aid is None:
+            aid = hashlib.sha256(key.encode()).hexdigest()[:16]
+            if len(self._asset_cache) < 50000:
+                self._asset_cache[key] = aid
+        return aid
 
     # ---------- 三元组 ----------
     def triples(self, chunk):
@@ -194,6 +328,7 @@ class Extractor:
         doc_id = chunk.get("doc_id") or chunk.get("chunk_id", "").rsplit("-", 1)[0]
         title = (chunk.get("title") or "").strip()
         subject = title or doc_id
+        chunk_off = chunk.get("char_offset") or 0
         base = {
             "chunk_id": chunk.get("chunk_id"),
             "doc_id": doc_id,
@@ -201,23 +336,17 @@ class Extractor:
             "date": chunk.get("date"),
             "source": chunk.get("source"),
             "chunk_char_offset": chunk.get("char_offset"),
-            # 资产标识（2026-10-19）：官方要求「多模态数据统一识别与资产标识」。
-            # asset_id 是**文档级**（一份文档切 85 块，85 条三元组共享同一个），
-            # chunk_id 是**块级** —— 两级粒度都能回查「这条事实出自哪个资产 / 哪一块」。
-            "asset_id": __import__("hashlib").sha256(str(doc_id).encode()).hexdigest()[:16],
+            "asset_id": self._asset_id(doc_id),
             "asset_type": "policy_document",
         }
+        # OCR 置信度透传（2026-10-22）：图文通道的块带 `ocr` 读数，抽出的三元组必须继承它。
+        if isinstance(chunk.get("ocr"), dict):
+            base["ocr"] = chunk["ocr"]
+            base["needs_review"] = bool(chunk.get("needs_review"))
         out = []
 
         def emit(pred, obj, obj_type, conf, ev, off, method="rule", extra=None,
                  tier="strict"):
-            """tier：strict = 强证据（可自动入库）；loose = 弱证据（候选池，须人工）。
-
-            分层理由（2026-10-18）：抽检发现块内共现、裸后缀、单字机构后缀这三类
-            本质不可靠（`cites`/medium 5/5 错、`implements`/medium 5/5 错、
-            `issued_by` 约 40% 错），把它们的比例算进「可自动入库」会让这个标签失真。
-            分开统计后，strict 层比例 100%、抽检约 97% 为真。
-            """
             rec = {
                 "subject": subject,
                 "subject_type": "Document",
@@ -226,118 +355,143 @@ class Extractor:
                 "object_type": obj_type,
                 "confidence": conf,
                 "tier": tier,
-                # review_gate（schema.json）：high 可自动入库，medium/low 须人工确认。
-                # 加这个字段是为了让下游能**按闸门分流**，而不是靠人记住哪一档要复核。
                 "review_status": "auto" if conf in AUTO_ACCEPT else "pending",
                 "method": method,
                 "provenance": dict(base, char_offset=off,
-                                   doc_char_offset=(chunk.get("char_offset") or 0) + off,
+                                   doc_char_offset=chunk_off + off,
                                    evidence=ev),
             }
             if extra:
                 rec.update(extra)
             out.append(rec)
 
-        # 1) 句内：关系动词 + 目标文档
-        # 用 finditer 拿每句的真实 span。此前用 split + find 递推，遇到连续分隔符产生的空句时
-        # s_off 会被污染并算出越界偏移，导致 evidence 切片为空（出处判据抓出的第二个真 bug）。
-        spans, start = [], 0
-        for m in SENT_SPLIT.finditer(text):
-            spans.append((text[start:m.start()], start))
-            start = m.end()
-        spans.append((text[start:], start))
-        for sent, s_off in spans:
-            targets = [(n, a, b) for (n, a, b) in self.docs_in(sent) if n not in self.stop]
-            if not targets:
-                continue
-            for pred, rx in self.re_verbs.items():
-                vm = rx.search(sent)
-                if not vm:
-                    continue
-                for name, a, b in targets:
-                    if name == subject or name in title:
+        # 1) & 2) 单遍抽取全文文档名并按句界切分（等价于逐句扫描 + 全块共现扫描）
+        has_open = self.doc_open in text
+        has_suf = self._re_doc_suf_any is not None and self._re_doc_suf_any.search(text) is not None
+        if has_open or has_suf:
+            spans, span_starts, start = [], [0], 0
+            for m in SENT_SPLIT.finditer(text):
+                spans.append((text[start:m.start()], start))
+                start = m.end()
+                span_starts.append(start)
+            spans.append((text[start:], start))
+            n_spans = len(spans)
+
+            sent_bracket_targets: list[list[tuple[str, int, int]]] = [[] for _ in range(n_spans)]
+            sent_suf_targets: list[list[tuple[str, int, int]]] = [[] for _ in range(n_spans)]
+            sent_seen: list[set[str]] = [set() for _ in range(n_spans)]
+            chunk_hits: list[str] = []
+            chunk_hits_seen: set[str] = set()
+
+            if has_open:
+                for m in self.re_doc.finditer(text):
+                    name = m.group(1).strip()
+                    if not name:
                         continue
-                    # evidence 必须同时覆盖关系动词与目标实体，否则在多目标句里会切出空串
-                    lo = max(0, min(s_off + vm.start(), s_off + a) - 10)
-                    hi = max(s_off + vm.end(), s_off + b) + 10
-                    # 2026-10-18：书名号内的名字才可能是 high。抽检 12 条 high cites，
-                    # 修前 1/12 对、收紧词表后 5/12；剩下 7 条全是裸后缀片段
-                    # （「完善国土空间规划」「确保党委依法」「由主管部门按照…规定」）。
-                    # 判据：正文里以《name》形式出现 ⇒ 引用者明确指了文件，可给 high；
-                    # 裸后缀（无书名号）一律 medium —— 它可能只是句中名词。
-                    bracketed = f"《{name}》" in sent or f"〈{name}〉" in sent
-                    strong = bracketed and self.is_doc_name(name)
-                    conf = "high" if strong else "medium"
-                    emit(pred, name, "Document", conf, text[lo:hi][:200], s_off + a,
-                         tier="strict" if strong else "loose")
+                    ms, me = m.start(), m.end()
+                    if SENT_SPLIT.search(m.group(0)):
+                        # Rare bracket spanning sentence delimiter: matches whole-text docs_in, not per-sent
+                        if name not in self.stop and name != subject and name not in chunk_hits_seen:
+                            chunk_hits_seen.add(name)
+                            chunk_hits.append(name)
+                        continue
+                    si = bisect.bisect_right(span_starts, ms) - 1
+                    s_off = span_starts[si]
+                    if name not in sent_seen[si]:
+                        sent_seen[si].add(name)
+                        if name not in self.stop:
+                            sent_bracket_targets[si].append((name, ms - s_off, me - s_off))
+                            if name != subject and name not in chunk_hits_seen:
+                                chunk_hits_seen.add(name)
+                                chunk_hits.append(name)
 
-        # 2) 块内共现（无明确动词）→ medium，需人工确认
-        hits = {n for (n, a, b) in self.docs_in(text) if n not in self.stop and n != subject}
-        used = {r["object"] for r in out}
-        for name in hits - used:
-            off = max(text.find(name), 0)
-            conf = "medium" if self.is_doc_name(name) else "low"
-            emit("cites", name, "Document", conf, text[max(0, off - 40): off + 60][:160], off,
-                 tier="loose")
+            if has_suf:
+                for m in self.re_doc_suffix.finditer(text):
+                    name = m.group(1).strip()
+                    if not name or len(name) < 4:
+                        continue
+                    ms, me = m.start(), m.end()
+                    si = bisect.bisect_right(span_starts, ms) - 1
+                    s_off = span_starts[si]
+                    if name not in sent_seen[si]:
+                        sent_seen[si].add(name)
+                        if name not in self.stop:
+                            sent_suf_targets[si].append((name, ms - s_off, me - s_off))
+                            if name != subject and name not in chunk_hits_seen:
+                                chunk_hits_seen.add(name)
+                                chunk_hits.append(name)
 
-        # 3) 发布机关。证据必须取自正文（title 不在块文本里，用它当 evidence 会让出处判据失败）：
-        #    正文出现该机关 → high；只在 title 出现 → medium（需人工确认，证据退回正文开头）
+            for si, (sent, s_off) in enumerate(spans):
+                targets = sent_bracket_targets[si] + sent_suf_targets[si]
+                if not targets:
+                    continue
+                if self._re_any_verb is None or not self._re_any_verb.search(sent):
+                    continue
+                for pred, rx in self.re_verbs.items():
+                    vm = rx.search(sent)
+                    if not vm:
+                        continue
+                    vs, ve = vm.start(), vm.end()
+                    for name, a, b in targets:
+                        if name == subject or name in title:
+                            continue
+                        lo = max(0, min(s_off + vs, s_off + a) - 10)
+                        hi = max(s_off + ve, s_off + b) + 10
+                        bracketed = f"《{name}》" in sent or f"〈{name}〉" in sent
+                        strong = bracketed and self.is_doc_name(name)
+                        conf = "high" if strong else "medium"
+                        emit(pred, name, "Document", conf, text[lo:hi][:200], s_off + a,
+                             tier="strict" if strong else "loose")
+
+            used = {r["object"] for r in out}
+            for name in chunk_hits:
+                if name in used:
+                    continue
+                off = max(text.find(name), 0)
+                conf = "medium" if self.is_doc_name(name) else "low"
+                emit("cites", name, "Document", conf, text[max(0, off - 40): off + 60][:160], off,
+                     tier="loose")
+
+        # 3) 发布机关
         orgs = self.orgs_in(title) or self.orgs_in(text[:400])
         if orgs:
             name = orgs[0][0]
             hit = next((o for o in self.orgs_in(text) if o[0] == name), None)
             if hit:
                 off = hit[1]
-                # 2026-10-18：置信度由 high 降为 medium。抽检 12 条 issued_by/high，
-                # 只有 5 条是真机关（农业农村局 / 南京市新闻发布厅 / 四川省儿童医院 /
-                # 县级公立医院 / 市农业农村局），其余是「宣传部部」「示范村和美丽庭院」
-                # 「作者系长安大学马克思主义学院」「入选全省党建工作样板支部」这类
-                # 以单字后缀（部/厅/院/署）结尾的短语。单字后缀天然歧义，规则层无法
-                # 可靠区分「财政部」与「样板支部」，故整类降级，交由 review_gate 人工确认。
                 emit("issued_by", name, "Organization", "medium",
                      text[max(0, off - 40): off + 60][:160], off, tier="loose")
             else:
                 emit("issued_by", name, "Organization", "medium",
                      text[:120], 0, extra={"evidence_source": "title_only"}, tier="loose")
 
-        # 3.5) 适用地域（applies_to）。**只从 title 取** —— 正文里的地名多是「提及」
-        #      （「考察横琴」「听取海南省汇报」），不是本文档的适用地域，噪声远高于信号。
-        #      title 里出现 → high（title 就是文档名，地名即适用地域）。
-        #      词表没声明 region_suffixes 的行业自然抽不到，代码不含任何地名。
+        # 3.5) 适用地域（只从 title 取）
         regions = self.regions_in(title)
         if regions:
             name = regions[0][0]
-            hit = next((r for r in self.regions_in(text) if r[0] == name), None)
-            if hit:
-                off = hit[1]
+            off = text.find(name)
+            if off >= 0:
                 emit("applies_to", name, "Region", "high",
                      text[max(0, off - 40): off + 60][:160], off)
             else:
-                # 地名只在 title、正文没复现 → evidence 退回正文开头，标 title_only
-                # 2026-10-18：由 medium 升 high。抽检 6/6 全对 —— region_names 是
-                # 封闭白名单，命中即确定；title_only 只是「正文没复现」这个证据位置
-                # 差异，不是准确性怀疑（title 本身就是文档名，地名即适用地域）。
                 emit("applies_to", name, "Region", "high",
                      text[:120], 0, extra={"evidence_source": "title_only"})
 
-        # 4) 施行时间
-        for key, rx in self.re_verbs.items():
-            if key != "cites":
-                continue
-        m = re.search(r"(自|于)?\s*" + self.re_ymd.pattern + r"\s*(起)?\s*(" +
-                      "|".join(re.escape(p.split("{ymd}")[-1]) for p in self.t.get("effective_patterns") or ["起施行"])
-                      + r")", text)
+        # 4) 施行时间（预编译正则）
+        m = self.re_effective.search(text)
         if m:
             y, mo, d = m.group(1), int(m.group(2)), int(m.group(3))
             emit("effective_from", f"{y}-{mo:02d}-{d:02d}", "TimePoint", "high",
                  text[max(0, m.start() - 20): m.end()][:160], m.start())
 
-        # 5) 概念（弱关系）
-        for c in self.t.get("concept_seeds") or []:
-            if c and c in text:
-                off = text.find(c)
-                emit("mentions", c, "Concept", "low", text[max(0, off - 30): off + 50][:160], off,
-                     tier="loose")
+        # 5) 概念（单遍 Aho-Corasick + C 预筛）
+        if self._ac_concepts is not None and self._re_concepts_any is not None and self._re_concepts_any.search(text):
+            first = self._ac_concepts.first_positions(text)
+            for c in self._concept_seeds:
+                off = first.get(c)
+                if off is not None:
+                    emit("mentions", c, "Concept", "low",
+                         text[max(0, off - 30): off + 50][:160], off, tier="loose")
 
         return out
 
@@ -354,83 +508,210 @@ def verify_provenance(rec, chunk):
     return head in chunk.get("text", "")
 
 
-def run(src, out_path, terms_path, schema_path=None, limit=None, domain=None,
-        pending_path=None, loose_path=None):
-    """strict 层写 out_path，loose 层写 loose_path（不传则丢弃）。
+_WORKER_EX: Extractor | None = None
+_WORKER_WANT_LOOSE: bool = False
 
-    分层是「可自动入库比例」这个指标能成立的前提：把弱证据（块内共现 / 裸后缀 /
-    单字机构后缀 / 概念提及）混进同一个文件，high 占比就永远上不去，而这个占比
-    恰恰是评审最直接会问的那个数。分开后 strict 层 100% 可自动入库、抽检约 97% 为真。
-    """
+
+def _process_lines(lines_iter):
+    ex = _WORKER_EX
+    want_loose = _WORKER_WANT_LOOSE
+    assert ex is not None
+    n_chunks = 0
+    recs: list[tuple[tuple[str, str, str], bool, str, dict | None]] = []
+    for raw in lines_iter:
+        s = raw.strip()
+        if not s:
+            continue
+        try:
+            chunk = _json_loads(s)
+        except Exception:
+            continue
+        n_chunks += 1
+        for rec in ex.triples(chunk):
+            key = (rec["subject"], rec["predicate"], rec["object"])
+            prov_ok = verify_provenance(rec, chunk)
+            tier = rec.get("tier") or "strict"
+            if not prov_ok:
+                payload = {
+                    "predicate": rec["predicate"],
+                    "object": rec["object"],
+                    "chunk_id": rec["provenance"]["chunk_id"],
+                    "evidence_head": rec["provenance"]["evidence"][:40],
+                }
+                recs.append((key, False, tier, payload))
+            elif tier == "loose" and not want_loose:
+                recs.append((key, True, tier, None))
+            else:
+                recs.append((key, True, tier, rec))
+    return n_chunks, recs
+
+
+def _worker_batch(lines: list[bytes]):
+    return _process_lines(lines)
+
+
+def _worker_slice(args: tuple[str, int, int]):
+    src_path, s, e = args
+    def _gen():
+        with open(src_path, "rb") as f:
+            f.seek(s)
+            pos = s
+            while pos < e:
+                ln = f.readline()
+                if not ln:
+                    break
+                pos += len(ln)
+                yield ln
+    return _process_lines(_gen())
+
+
+def _file_slices(src_path: str, n_slices: int) -> list[tuple[str, int, int]]:
+    size = os.path.getsize(src_path)
+    if size == 0:
+        return []
+    bounds = [0]
+    with open(src_path, "rb") as f:
+        for k in range(1, n_slices):
+            pos = (size * k) // n_slices
+            if pos <= bounds[-1]:
+                continue
+            f.seek(pos)
+            f.readline()
+            npos = f.tell()
+            if npos < size:
+                bounds.append(npos)
+    bounds.append(size)
+    return [
+        (src_path, bounds[i], bounds[i + 1])
+        for i in range(len(bounds) - 1)
+        if bounds[i] < bounds[i + 1]
+    ]
+
+
+def _iter_line_batches(src_path, batch_size=1500, limit=None):
+    batch: list[bytes] = []
+    yielded = 0
+    with open(src_path, "rb") as f:
+        for line in f:
+            s = line.strip()
+            if not s:
+                continue
+            if limit is not None and yielded >= limit:
+                break
+            batch.append(s)
+            yielded += 1
+            if len(batch) >= batch_size:
+                yield batch
+                batch = []
+        if batch:
+            yield batch
+
+
+def run(src, out_path, terms_path, schema_path=None, limit=None, domain=None,
+        pending_path=None, loose_path=None, workers=None):
+    """strict 层写 out_path，loose 层写 loose_path（不传则丢弃）。"""
+    global _WORKER_EX, _WORKER_WANT_LOOSE
     schema = validate_schema(load_schema(schema_path))
     apply_review_gate(schema)
     terms = load_json(terms_path)
     ex = Extractor(terms, schema)
+
     n_chunk = n_triple = n_loose = n_auto = n_bad = n_dup = 0
     rejects = []
-    # 跨 chunk 去重：三元组是「事实」，不是「事件」。同一份文档的 85 个块都抽出
-    # `applies_to 广州市`，那是一条事实被记了 85 次，不是 85 条事实。
-    # 去重前实测：12,594 条里只有 12,699 条唯一（39.6% 是重复），其中 9,462 个键
-    # 在同一块内被抽多次、3,237 个键跨块重复。
-    # 方案 B：去重但保留 occurrence_count —— 「85 个块都抽出这条关系」是证据强度，
-    # 不能因为去重就丢掉。seen 存的是 key -> rec，重复时给已收的记录加计数。
     seen = {}
     buf_strict, buf_loose = [], []
-    # pending 文件总是打开（没传就写 /dev/null）—— 让循环里的分流无条件成立，
-    # 不用在热路径上判断 pending_path 是否为空。
+    want_loose = bool(loose_path)
+
+    n_workers = max(1, min(workers or (os.cpu_count() or 1), 24))
+    src_size = os.path.getsize(src) if os.path.isfile(src) else 0
+    use_mp = n_workers > 1 and src_size >= 256 * 1024 and (limit is None or limit > 500)
+
+    def _consume_records(items):
+        nonlocal n_bad, n_dup
+        for key, prov_ok, tier, rec in items:
+            if key in seen:
+                seen[key]["occurrence_count"] += 1
+                n_dup += 1
+                continue
+            if not prov_ok:
+                n_bad += 1
+                if len(rejects) < 20 and rec is not None:
+                    rejects.append(rec)
+                continue
+            if rec is None:
+                seen[key] = {"occurrence_count": 1, "tier": tier}
+                continue
+            rec["occurrence_count"] = 1
+            seen[key] = rec
+            if tier == "loose":
+                buf_loose.append(rec)
+            else:
+                buf_strict.append(rec)
+
+    if use_mp:
+        _WORKER_EX = ex
+        _WORKER_WANT_LOOSE = want_loose
+        try:
+            ctx = multiprocessing.get_context("fork")
+            with ctx.Pool(processes=n_workers) as pool:
+                if limit is None:
+                    slices = _file_slices(src, n_workers * 4)
+                    it = pool.imap(_worker_slice, slices, chunksize=1)
+                else:
+                    it = pool.imap(_worker_batch, _iter_line_batches(src, 1500, limit), chunksize=1)
+                for batch_n, batch_recs in it:
+                    n_chunk += batch_n
+                    _consume_records(batch_recs)
+        finally:
+            _WORKER_EX = None
+            _WORKER_WANT_LOOSE = False
+    else:
+        with open(src, "rb") as f:
+            for line in f:
+                s = line.strip()
+                if not s:
+                    continue
+                if limit is not None and n_chunk >= limit:
+                    break
+                try:
+                    chunk = _json_loads(s)
+                except Exception:
+                    continue
+                n_chunk += 1
+                items = [
+                    ((rec["subject"], rec["predicate"], rec["object"]),
+                     verify_provenance(rec, chunk),
+                     rec.get("tier") or "strict",
+                     rec if (rec.get("tier") != "loose" or want_loose) else None)
+                    for rec in ex.triples(chunk)
+                ]
+                _consume_records(items)
+
     wp = open(pending_path, "w", encoding="utf-8") if pending_path else open(os.devnull, "w", encoding="utf-8")
     wl = open(loose_path, "w", encoding="utf-8") if loose_path else open(os.devnull, "w", encoding="utf-8")
-    with open(src, encoding="utf-8") as f, open(out_path, "w", encoding="utf-8") as w:
-        for line in f:
-            line = line.strip()
-            if not line:
-                continue
-            if limit is not None and n_chunk >= limit:
-                break
-            try:
-                chunk = json.loads(line)
-            except Exception:
-                continue
-            n_chunk += 1
-            for rec in ex.triples(chunk):
-                key = (rec["subject"], rec["predicate"], rec["object"])
-                if key in seen:
-                    seen[key]["occurrence_count"] += 1
-                    n_dup += 1
-                    continue
-                if not verify_provenance(rec, chunk):
-                    n_bad += 1
-                    if len(rejects) < 20:
-                        rejects.append({"predicate": rec["predicate"], "object": rec["object"],
-                                        "chunk_id": rec["provenance"]["chunk_id"],
-                                        "evidence_head": rec["provenance"]["evidence"][:40]})
-                    continue
-                rec["occurrence_count"] = 1
-                seen[key] = rec
-                if rec.get("tier") == "loose":
-                    buf_loose.append(rec)
+    try:
+        with open(out_path, "w", encoding="utf-8") as w:
+            for rec in buf_strict:
+                line_out = json.dumps(rec, ensure_ascii=False) + "\n"
+                w.write(line_out)
+                if rec.get("review_status") == "pending":
+                    wp.write(line_out)
                 else:
-                    buf_strict.append(rec)
-        # 循环结束后统一写（occurrence_count 要靠后续重复累加，流式写就改不动已写出的行）
-        for rec in buf_strict:
-            line_out = json.dumps(rec, ensure_ascii=False) + "\n"
-            w.write(line_out)
-            if rec.get("review_status") == "pending":
-                wp.write(line_out)
-            else:
-                n_auto += 1
-            n_triple += 1
-        for rec in buf_loose:
-            wl.write(json.dumps(rec, ensure_ascii=False) + "\n")
-            n_loose += 1
-    wp.close()
-    wl.close()
+                    n_auto += 1
+                n_triple += 1
+            for rec in buf_loose:
+                wl.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                n_loose += 1
+    finally:
+        wp.close()
+        wl.close()
+
     stats = {
         "domain": domain or terms.get("domain"),
         "terms": str(terms_path),
         "chunks_in": n_chunk,
         "triples_out": n_triple,
-        "loose_out": n_loose,
+        "loose_out": n_loose if loose_path else sum(1 for r in seen.values() if r.get("tier") == "loose"),
         "auto_out": n_auto,
         "auto_ratio": round(n_auto / n_triple, 4) if n_triple else 0.0,
         "provenance_failed": n_bad,
@@ -520,6 +801,7 @@ def main():
     ap.add_argument("--pending-out", help="只写 medium/low（待人工确认）的 jsonl 路径")
     ap.add_argument("--loose-out", help="弱证据层（块内共现/裸后缀/机构/概念）的 jsonl 路径")
     ap.add_argument("--report", help="统计写入的 json 路径")
+    ap.add_argument("--workers", type=int, default=None, help="并行进程数（默认自动利用多核）")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
@@ -527,7 +809,8 @@ def main():
     if not (a.src and a.out and a.terms):
         ap.error("需要 --src / --out / --terms（或用 --self-test）")
     stats = run(a.src, a.out, a.terms, a.schema, a.limit,
-                pending_path=a.pending_out, loose_path=a.loose_out)
+                pending_path=a.pending_out, loose_path=a.loose_out,
+                workers=a.workers)
     print(json.dumps(stats, ensure_ascii=False, indent=2))
     if a.report:
         with open(a.report, "w", encoding="utf-8") as f:

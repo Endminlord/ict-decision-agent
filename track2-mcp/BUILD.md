@@ -14,7 +14,7 @@ uvx --from track2-mcp/dist/ict_track2_mcp-0.1.0-py3-none-any.whl ict-track2-mcp
 
 **实测记录（2026-10-17）**：`initialize` 返回 `protocolVersion 2024-11-05` + `serverInfo ict-track2-mcp/0.1.0`；`tools/list` 返回 3 个工具；`tools/call verify_quote {"quote":"市场准入负面清单","max_hits":2}` → `verified: true / verbatim: true / match_kinds: ["exact"] / hit_count: 192 / returned_hits: 2`（前两条命中《国务院办公厅关于同意在上海等9个城市开展国内贸易流通体制改革发展综合试点的复函》与《国务院关于实行市场准入负面清单制度的意见》）。
 
-五层自测（**121 条判据**，重建后实跑）：数据生成 **6/6** · 查询层 **52/52** · MCP 协议往返 **28/28** · 领域无关 **10/10** · HTTP 传输 **25/25**。
+历史记录（2026-10-17）：五层共 **121 条**（数据 6/6、查询 52/52、MCP 28/28、领域 10/10、HTTP 25/25）。最新本地复核（2026-11-03）：**124/124**（查询层新增 3 条判据；见下方完整命令）。
 
 > 判据数在 2026-10-17 第二轮对抗修复后由 74 增至 80（查询层 +4：L33–L36；协议层 +2：L37–L38）。新增六条锁的是第二轮绕过里已关闭的三个根因：否定词作用域对齐（R2）、`无需/无须/毋须` 词表（R3）、边界窗口与两个结构性风险字段（R1）。
 >
@@ -46,25 +46,29 @@ uv build
 #    → dist/ict_track2_mcp-0.1.0-py3-none-any.whl
 ```
 
-## 自测（五层，共 121 条判据）
+## 当前自测（2026-11-03，五组共 124 条判据）
 
 ```bash
 python3 scripts/build_data.py --self-test          # 数据生成 6/6
-python3 tests/test_lookup.py                       # 查询层 52/52
+python3 tests/test_lookup.py                       # 查询层 55/55
 python3 tests/test_mcp_protocol.py                 # MCP 协议往返 28/28
+python3 tests/test_http_transport.py               # HTTP 传输 25/25
 python3 tests/test_domains.py                      # 领域无关 10/10
 ```
+
+以上为脚本式自测，不依赖 pytest；本次复核五组均通过。
 
 ## 构建产物（已实测，供核对）
 
 | 项 | 值 |
 |---|---|
-| wheel | `ict_track2_mcp-0.1.0-py3-none-any.whl` |
-| 大小 | **11,765,431 B**（11.7 MB，含数据） |
-| sha256 | `3213f0ecefa694cb6d6e22c0965593d7227af29a5016e28f1e6bd0174196caf3` |
-| sdist | `ict_track2_mcp-0.1.0.tar.gz`（`uv build` 一并产出；**本包未收录**） |
-| 冷启动到首次响应 | **0.34 秒**（含 15,000 块语料加载） |
-| 第三方依赖 | **0 个**（MCP stdio 协议手写实现） |
+| 本次构建日期 | 2026-11-03 |
+| wheel | `ict_track2_mcp-0.1.0-py3-none-any.whl`，**11,775,268 B**（含数据） |
+| wheel SHA-256 | `4a77a96639686fbc8148e31f967531a47a1774d5172208560434199dd8140757` |
+| sdist | `ict_track2_mcp-0.1.0.tar.gz`，11,812,083 B；与 wheel 一并构建 |
+| sdist SHA-256 | `eac9549b5f839d0f9e5d698e010d901ed4a30436cfbbaaf4d6de87301f13a5e6` |
+| 第三方依赖 | **0 个**（已在全新 venv 中验证；MCP stdio 协议手写实现） |
+| 冷启动到首次响应 | **0.34 秒**（2026-10-17 历史实测；含 15,000 块语料加载） |
 
 ## 为什么是零依赖
 
@@ -87,7 +91,7 @@ printf '%s\n%s\n%s\n' \
   '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"verify_quote","arguments":{"quote":"优化营商环境"}}}' \
   '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"verify_quote","arguments":{"quote":"优化营商环境条例","max_hits":2}}}' \
   | /tmp/wheel-test/bin/ict-track2-mcp 2>/dev/null
-# 期望：initialize 返回 serverInfo（ict-track2-mcp/0.1.0）；两条 verify_quote 都是
+# 期望：initialize 返回 protocolVersion=2025-03-26 与 serverInfo（ict-track2-mcp/0.1.0）；两条 verify_quote 都是
 #       verified=true / verbatim=true / partial=false / risk_flags=[] ——
 #         「优化营商环境」hit_count=5598, returned_hits=10
 #         「优化营商环境条例」hit_count=379, returned_hits=2

@@ -23,6 +23,7 @@ import json
 import os
 import random
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -49,12 +50,16 @@ def _find_core() -> Path:
 
 CORE_PATH = _find_core()
 TOOLS_DIR = CORE_PATH.parent
-_spec = importlib.util.spec_from_file_location("cross_doc_core", CORE_PATH)
-if _spec is None or _spec.loader is None:      # 路径存在但不是可导入文件
-    raise SystemExit(f"无法导入评测内核：{CORE_PATH}")
-core = importlib.util.module_from_spec(_spec)
-sys.modules["cross_doc_core"] = core
-_spec.loader.exec_module(core)
+_existing_core = sys.modules.get("cross_doc_core")
+if _existing_core is not None and os.path.abspath(getattr(_existing_core, "__file__", "")) == str(CORE_PATH.resolve()):
+    core = _existing_core
+else:
+    _spec = importlib.util.spec_from_file_location("cross_doc_core", CORE_PATH)
+    if _spec is None or _spec.loader is None:      # 路径存在但不是可导入文件
+        raise SystemExit(f"无法导入评测内核：{CORE_PATH}")
+    core = importlib.util.module_from_spec(_spec)
+    sys.modules["cross_doc_core"] = core
+    _spec.loader.exec_module(core)
 
 ES = core.ES
 ES_KEY = core.ES_KEY
@@ -158,11 +163,12 @@ def set_domain(name: str) -> None:
 
 def _es(path: str, body=None, method="GET"):
     url = f"{ES}{path}"
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method,
-                                 headers={"Content-Type": "application/json",
-                                          "Authorization": "ApiKey " + ES_KEY})
-    return json.load(urllib.request.urlopen(req, timeout=60))
+    hdrs = {"Content-Type": "application/json"}
+    if ES_KEY:
+        hdrs["Authorization"] = "ApiKey " + ES_KEY
+    if body is not None:
+        return core.http_request_json("POST" if method == "GET" else method, url, payload=body, headers=hdrs, timeout=60.0)
+    return core.http_request_json(method, url, headers=hdrs, timeout=60.0)
 
 
 def sample_docs(n: int, seed: int = 42) -> list[dict]:
@@ -237,7 +243,7 @@ def eval_grounding(n: int, k: int = 5, seed: int = 42) -> dict:
             cid = h["_id"]
             checked += 1
             try:
-                r = _es(f"/{INDEX}/_doc/{cid}")
+                r = _es(f"/{INDEX}/_doc/{urllib.parse.quote(cid, safe='')}")
                 if r.get("found"):
                     found += 1
                 else:
@@ -250,54 +256,8 @@ def eval_grounding(n: int, k: int = 5, seed: int = 42) -> dict:
 
 
 def _cross_doc(query: str, hops: int = 2, top_k: int = 5) -> dict:
-    """复刻 retrieval-mcp-server.py 的 retrieval_cross_doc 逻辑（同一判据）。"""
-    rings, seen = [], set()
-    q = query
-    for h in range(1, hops + 1):
-        hits = core.hybrid_search(q, INDEX, top_k)
-        ents = {}
-        for hit in hits:
-            src = hit["_source"]
-            cid = hit["_id"]
-            if cid in seen:
-                continue
-            seen.add(cid)
-            body = src.get("content") or ""
-            for kk, vv in core.extract(body + " " + (src.get("title") or ""))["doc_names"].items():
-                ents[kk] = ents.get(kk, 0) + vv
-            rings.append({
-                "hop": h, "chunk_id": cid, "score": round(hit["_score"], 4),
-                "title": src.get("title"), "date": (src.get("date") or "")[:10],
-                "level": core.level_of(src),
-                "grounded": core.keyword_grounded(query, body + " " + (src.get("title") or "")),
-                "cross_lingual": core.is_cross_lingual(query, body + " " + (src.get("title") or "")),
-            })
-        # 跳 2 检索式只用法规名，不拼原问题（与 mcp/retrieval-mcp-server.py 同一套
-        # 判据，两处必须同步改）：拼接后的向量与原问题高度相似，必然召回到同一批
-        # 块——政务公开题实测（2026-10-26）8 环停在国家级。
-        doc_candidates = [(kk, v) for kk, v in ents.items() if len(kk) >= 12 and v >= 2]
-        if not doc_candidates:
-            doc_candidates = [(kk, v) for kk, v in ents.items() if len(kk) >= 8 and v >= 2]
-        if not doc_candidates:
-            doc_candidates = [(kk, 1) for kk, _ in sorted(ents.items(), key=lambda kv: -kv[1])[:6]
-                              if len(kk) >= 12]
-        doc_candidates = [(kk, v) for kk, v in doc_candidates if kk not in query]
-        doc_candidates.sort(key=lambda kv: (-kv[1], -len(kv[0])))
-        top = [kk for kk, _ in doc_candidates]
-        if h < hops and top:
-            q = top[0]
-        else:
-            break
-    max_score = max((r["score"] for r in rings), default=0.0)
-    grounded = [r for r in rings if r["grounded"]]
-    return {
-        "query": query,
-        "insufficient_evidence": core.evidence_insufficient(query, rings, max_score),
-        "max_score": max_score, "grounded_rings": len(grounded),
-        "levels": sorted({r["level"] for r in rings}),
-        "dates": sorted(r["date"] for r in rings if r["date"]),
-        "rings": rings,
-    }
+    """复用 cross-doc-demo.py 的统一 cross_doc_search 核心（Hop-1 短路 + GraphRAG + Rerank + 共形/IDF 门控）。"""
+    return core.cross_doc_search(query=query, hops=hops, top_k=top_k, index=INDEX, excerpt_len=120)
 
 
 def eval_abstention() -> dict:

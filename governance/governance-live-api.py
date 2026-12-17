@@ -9,8 +9,9 @@ CORS 全放（本机演示）；只读，不写任何仓库文件。
 """
 import json, glob, subprocess, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
-ROOT = "/home/endmin/dsh/research/ict-open-source"
+ROOT = str(Path(__file__).resolve().parent.parent)
 
 def api_ledger():
     try:
@@ -104,7 +105,7 @@ def api_constitution():
     except Exception as e:
         return {"error": str(e)}
 
-PAGE = open("/home/endmin/dsh/research/ict-open-source/ui/governance-console-live.html", encoding="utf-8").read()
+PAGE = open(f"{ROOT}/ui/governance-console-live.html", encoding="utf-8").read()
 
 class H(BaseHTTPRequestHandler):
     def _send(self, code, body, ctype):

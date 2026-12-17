@@ -36,8 +36,36 @@ MIN_PARA = 20
 TIMEOUT = 15
 UA = "Mozilla/5.0 (compatible; ict-decision-agent/1.0)"
 
+# OCR 单行置信度门。0.85 是「肉眼基本不疑」的量级；低于它的一行在扫描件里
+# 常见于印章压字、表格细线、旋转文字。这个值不是标定出来的（没有标注集），
+# 只是把「明显可疑」与「看起来正常」分开 —— 见 self_test 的 O1–O7 对照。
+OCR_MIN_SCORE = 0.85
+
 
 _OCR = None
+
+
+def ocr_meta(scores, lines):
+    """把 OCR 的逐行置信度收敛成可判定的字段。
+
+    返回 None 表示这条通道没给置信度（PDF/HTML，或旧版引擎），下游不应据此降权。
+    给了分数就必须同时给出 min/mean 与低置信行数，因为**只看 mean 会把
+    「整篇都糊」和「一处糊」混为一谈**。
+    """
+    if not scores:
+        return None
+    low = [i for i, sc in enumerate(scores) if sc < OCR_MIN_SCORE]
+    return {
+        "engine": "rapidocr_onnxruntime",
+        "lines": len(lines),
+        "scored_lines": len(scores),
+        "min_score": round(min(scores), 4),
+        "mean_score": round(sum(scores) / len(scores), 4),
+        "low_conf_lines": len(low),
+        "low_conf_ratio": round(len(low) / len(scores), 4),
+        "threshold": OCR_MIN_SCORE,
+        "needs_review": bool(low),
+    }
 
 
 def _get_ocr():
@@ -63,10 +91,25 @@ def _get_bytes(url):
         return r.read()
 
 
-def fetch(url):
-    """按扩展名分派：图片 → OCR；PDF → pymupdf 文本层；其余 → HTML。
+def _extract_pdf_text(raw):
+    """优先用 pymupdf (fitz) 抽文本层，缺失时回退 pdfplumber。"""
+    try:
+        import fitz
+        doc = fitz.open(stream=raw, filetype="pdf")
+        text = "\n".join(page.get_text() for page in doc)
+        doc.close()
+        return text
+    except ImportError:
+        import io
+        import pdfplumber
+        with pdfplumber.open(io.BytesIO(raw)) as pdf:
+            return "\n".join((page.extract_text() or "") for page in pdf.pages)
 
-    返回 (payload, err, kind)。kind 决定下游怎么解：
+
+def fetch(url):
+    """按扩展名分派：图片 → OCR；PDF → pymupdf/pdfplumber 文本层；其余 → HTML。
+
+    返回 (payload, err, kind, ocr_meta)。kind 决定下游怎么解：
       "html" → 走 extract() 抽 <p>；"text" → OCR/PDF 的纯文本，直接用。
     不走代理 —— 实测代理会让 gov.cn 超时。
     """
@@ -74,38 +117,53 @@ def fetch(url):
     try:
         raw = _get_bytes(url)
     except Exception as e:
-        return None, f"{type(e).__name__}: {e}", "html"
+        return None, f"{type(e).__name__}: {e}", "html", None
 
     # 图片：OCR（rapidocr-onnxruntime，纯 Python + ONNX，无外部二进制）
+    #
+    # 置信度必须保留：RapidOCR 返回 (box, text, score)，旧版只取 text 把 score 丢掉，
+    # 结果「模糊扫描件里认错的字」和「清晰扫描件里认对的字」在下游权重完全相同。
+    # 现在逐行记 score，低于 OCR_MIN_SCORE 的行标 needs_review=True，并给出
+    # 整篇的 min/mean 与低置信行数，供检索侧降权或排除。
     if low.endswith((".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff")):
         try:
             import io
             from PIL import Image
             img = Image.open(io.BytesIO(raw))
             res, _ = _get_ocr()(img)
-            text = "\n".join(r[1] for r in res) if res else ""
-            return (text, None, "text") if text.strip() else (None, "OCR 未识别出文字", "text")
+            lines, scores = [], []
+            for item in (res or []):
+                t = item[1] if len(item) > 1 else ""
+                sc = float(item[2]) if len(item) > 2 and item[2] is not None else None
+                if not str(t).strip():
+                    continue
+                lines.append(str(t))
+                if sc is not None:
+                    scores.append(sc)
+            text = "\n".join(lines)
+            meta = ocr_meta(scores, lines)
+            if not text.strip():
+                return None, "OCR 未识别出文字", "text", meta
+            return text, None, "text", meta
         except ImportError as e:
-            return None, f"OCR 依赖缺失：{e}", "text"
+            return None, f"OCR 依赖缺失：{e}", "text", None
         except Exception as e:
-            return None, f"OCR 失败：{type(e).__name__}: {e}", "text"
+            return None, f"OCR 失败：{type(e).__name__}: {e}", "text", None
 
-    # PDF：pdfplumber 抽文本层（覆盖文字版 PDF；扫描件无文本层，走 OCR 需先渲染成图）
+    # PDF：抽文本层（覆盖文字版 PDF；扫描件无文本层，走 OCR 需先渲染成图）
     if low.endswith(".pdf"):
         try:
-            import io
-            import pdfplumber
-            with pdfplumber.open(io.BytesIO(raw)) as pdf:
-                text = "\n".join((page.extract_text() or "") for page in pdf.pages)
-            return (text, None, "text") if text.strip() else (None, "PDF 无文本层（扫描件，需先渲染成图再 OCR）", "text")
+            text = _extract_pdf_text(raw)
+            return ((text, None, "text", None) if text.strip()
+                    else (None, "PDF 无文本层（扫描件，需先渲染成图再 OCR）", "text", None))
         except Exception as e:
-            return None, f"PDF 解析失败：{type(e).__name__}: {e}", "text"
+            return None, f"PDF 解析失败：{type(e).__name__}: {e}", "text", None
 
     # 其余按 HTML
     try:
-        return raw.decode("utf-8", errors="ignore"), None, "html"
+        return raw.decode("utf-8", errors="ignore"), None, "html", None
     except Exception as e:
-        return None, f"{type(e).__name__}: {e}", "html"
+        return None, f"{type(e).__name__}: {e}", "html", None
 
 
 def extract(html_text, url):
@@ -123,14 +181,17 @@ def extract(html_text, url):
     return title, "\n".join(clean)
 
 
-def to_chunks(title, body, doc_id, url):
-    """按 CHUNK_SIZE 切块。字段名必须是 `text` —— build.py:191 读的是 chunk["text"]。"""
+def to_chunks(title, body, doc_id, url, ocr_meta=None):
+    """按 CHUNK_SIZE 切块。字段名必须是 `text` —— build.py 读的是 chunk["text"]。
+
+    ocr_meta 非 None 时把 OCR 置信度带去下游（整篇读数）。
+    """
     out = []
     for i in range(0, len(body), CHUNK_SIZE):
         piece = body[i:i + CHUNK_SIZE]
         if len(piece) < MIN_CHUNK:
             continue
-        out.append({
+        rec = {
             "chunk_id": f"{doc_id}-{i // CHUNK_SIZE:04d}",
             "doc_id": doc_id,
             "char_offset": i,
@@ -138,19 +199,17 @@ def to_chunks(title, body, doc_id, url):
             "text": piece,
             "source": url,
             "date": None,
-        })
+        }
+        if ocr_meta is not None:
+            rec["ocr"] = ocr_meta
+            rec["needs_review"] = bool(ocr_meta.get("needs_review"))
+        out.append(rec)
     return out
 
 
 def discover(index_url, limit=30):
-    """从列表页自动发现政策链接。
-
-    实测来源（2026-10-19）：`https://www.gov.cn/zhengce/xxgk/` 是静态 HTML，
-    209 KB 里有 50 个 `content_*.htm` 链接，标题就在 <a> 文本里。
-    `gongbao/` 与 `gongbao/2024/` 分别返回 898 B 空壳与 403，不可用；
-    `/zhengce/pdf/` 是 404（政策页本来就不挂 PDF）。
-    """
-    h, err, _kind = fetch(index_url)
+    """从列表页自动发现政策链接。"""
+    h, err, _kind, _ometa = fetch(index_url)
     if err:
         return [], err
     pat = r'<a[^>]*href="([^"]*content_\d+\.htm[^"]*)"[^>]*>(.*?)</a>'
@@ -180,25 +239,27 @@ def ingest(urls, base, out_path, workdir=None):
     report = {"urls": [], "chunks": 0, "docs": 0, "strict": 0, "loose": 0}
     chunks = []
     for i, url in enumerate(urls, 1):
-        payload, err, kind = fetch(url)
+        payload, err, kind, ometa = fetch(url)
         if err:
             report["urls"].append({"url": url, "status": "failed", "error": err})
             continue
         if kind == "html":
             title, body = extract(payload, url)
         else:
-            # OCR / PDF：payload 已是纯文本，标题取首个非空行
             lines = [l.strip() for l in payload.splitlines() if l.strip()]
             title = (lines[0][:60] if lines else url.rstrip("/").rsplit("/", 1)[-1])
             body = "\n".join(lines)
-        cs = to_chunks(title, body, f"live-{i:03d}", url)
+        cs = to_chunks(title, body, f"live-{i:03d}", url, ometa)
         if not cs:
             report["urls"].append({"url": url, "status": "no_text", "title": title,
                                    "chars": len(body)})
             continue
         chunks.extend(cs)
-        report["urls"].append({"url": url, "status": "ok", "title": title,
-                               "chars": len(body), "chunks": len(cs)})
+        entry = {"url": url, "status": "ok", "title": title,
+                 "chars": len(body), "chunks": len(cs)}
+        if ometa is not None:
+            entry["ocr"] = ometa
+        report["urls"].append(entry)
 
     if not chunks:
         report["error"] = "no chunks extracted"
@@ -216,7 +277,6 @@ def ingest(urls, base, out_path, workdir=None):
     report["strict"] = sum(1 for _ in open(strict_path, encoding="utf-8")) if os.path.exists(strict_path) else 0
     report["loose"] = sum(1 for _ in open(loose_path, encoding="utf-8")) if os.path.exists(loose_path) else 0
 
-    # strict 与 loose 都要合并 —— 只并 strict 会丢掉绝大多数实时抓到的三元组
     merged = loose_path
     if report["strict"] and report["loose"]:
         merged = os.path.join(tmp, "both.jsonl")
@@ -228,7 +288,6 @@ def ingest(urls, base, out_path, workdir=None):
 
     r = subprocess.run([sys.executable, MERGE, "--base", base, "--new", merged,
                         "--out", out_path], check=True, capture_output=True, text=True)
-    # merge-triples.py 把统计 JSON 打在 stderr（stdout 留给 --help 与错误），两路都看
     blob = (r.stdout or "") + (r.stderr or "")
     try:
         report["merge"] = json.loads(blob[blob.find("{"):])
@@ -264,7 +323,6 @@ def self_test():
     t2, _ = extract("<html><body>no title</body></html>", "https://example.gov.cn/b/c.htm")
     ck("无 title 时回退到 URL 末段", t2 == "c", t2)
 
-    # discover 用桩：直接喂 HTML 走同一套正则
     fake = ('<a href="/zhengce/content/2024-01/01/content_1.htm">某市人民政府令</a>'
             '<a href="/zhengce/content/2024-01/02/content_2.htm">另一份通知</a>'
             '<a href="/zhengce/content/2024-01/02/content_2.htm">重复</a>')
@@ -286,11 +344,66 @@ def self_test():
         ck("OCR 依赖可用（图片通道）", True)
     except ImportError:
         ck("OCR 依赖可用（图片通道）", False, "未装 rapidocr-onnxruntime")
+    pdf_ok = False
     try:
-        import pdfplumber  # noqa: F401
-        ck("pdfplumber 可用（PDF 通道）", True)
+        import fitz  # noqa: F401
+        pdf_ok = True
     except ImportError:
-        ck("pymupdf 可用（PDF 通道）", False)
+        try:
+            import pdfplumber  # noqa: F401
+            pdf_ok = True
+        except ImportError:
+            pdf_ok = False
+    ck("PDF 文本层依赖可用（fitz/pdfplumber）", pdf_ok)
+
+    # ── OCR 置信度判据（O1–O7）─────────────────────────────────────────
+    hg = ocr_meta([0.97, 0.95, 0.99], ["a", "b", "c"])
+    ck("O1 高置信不标记", hg and hg["needs_review"] is False and hg["low_conf_lines"] == 0, hg)
+
+    lo = ocr_meta([0.97, 0.62, 0.99], ["a", "模糊行", "c"])
+    ck("O2 单行低于门 → 标记", lo and lo["needs_review"] is True and lo["low_conf_lines"] == 1, lo)
+
+    ck("O3 无分数不给结论", ocr_meta([], ["a"]) is None)
+
+    trap = ocr_meta([0.99] * 9 + [0.30], ["a"] * 9 + ["糊"])
+    ck("O4 负对照：均值高但单行低仍要标", trap and trap["needs_review"] is True
+       and trap["mean_score"] > OCR_MIN_SCORE, trap)
+
+    ca = to_chunks("t", "字" * 900, "live-001", "u", hg)
+    ck("O5 OCR 块带 ocr 字段", all("ocr" in c and "needs_review" in c for c in ca), len(ca))
+    cb = to_chunks("t", "字" * 900, "live-002", "u", None)
+    ck("O6 非 OCR 块不带 needs_review", all("needs_review" not in c for c in cb), len(cb))
+
+    try:
+        import importlib.util as _ilu
+        _spec = _ilu.spec_from_file_location("_build_probe", BUILD)
+        _b = _ilu.module_from_spec(_spec)
+        _spec.loader.exec_module(_b)
+        _ex = None
+        for _name in dir(_b):
+            _obj = getattr(_b, _name)
+            if isinstance(_obj, type) and hasattr(_obj, "triples"):
+                _ex = _obj
+                break
+        if _ex is None:
+            ck("O7 build.py 把 ocr 透传到 provenance", False, "找不到抽取器类")
+        else:
+            _term = os.path.join(PKG, "ontology", "terms.governance.zh.json")
+            _schema = os.path.join(PKG, "ontology", "schema.json")
+            try:
+                _inst = _ex(json.load(open(_term, encoding="utf-8")),
+                            json.load(open(_schema, encoding="utf-8")))
+            except Exception:
+                _inst = _ex(json.load(open(_term, encoding="utf-8")))
+            _chunk = {"chunk_id": "live-001-0000", "doc_id": "live-001", "title": "某市优化营商环境实施办法",
+                      "text": "本市依据《优化营商环境条例》制定本办法。", "source": "u",
+                      "date": None, "char_offset": 0, "ocr": hg, "needs_review": True}
+            _tr = _inst.triples(_chunk)
+            _has = bool(_tr) and all("ocr" in t.get("provenance", {}) for t in _tr)
+            ck("O7 build.py 把 ocr 透传到 provenance", _has,
+               f"三元组 {len(_tr)} 条，provenance 带 ocr 的 {sum(1 for t in _tr if 'ocr' in t.get('provenance', {}))} 条")
+    except Exception as _e:
+        ck("O7 build.py 把 ocr 透传到 provenance", False, f"{type(_e).__name__}: {_e}")
 
     ok = all(c[1] for c in cases)
     for name, passed, detail in cases:

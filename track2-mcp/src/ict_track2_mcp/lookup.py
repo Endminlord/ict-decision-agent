@@ -6,16 +6,55 @@
 
 from __future__ import annotations
 
+import array
+import bisect
+from collections import OrderedDict, defaultdict
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass, field
 import gzip
 import json
 import os
 import re
-from dataclasses import dataclass, field
+import sqlite3
+import threading
+import zlib
+
+try:
+    import orjson as _orjson
+    def _json_loads(raw: bytes | str) -> dict:
+        return _orjson.loads(raw)
+except ImportError:
+    def _json_loads(raw: bytes | str) -> dict:
+        if isinstance(raw, (bytes, bytearray)):
+            raw = raw.decode("utf-8")
+        return json.loads(raw)
 
 DATA_FILE = os.environ.get(
     "ICT_TRACK2_DATA",
     os.path.join(os.path.dirname(__file__), "data", "chunks.jsonl.gz"),
 )
+
+DEFAULT_FULL_DB_CANDIDATES = (
+    "/home/endmin/dsh/research/ict-corpus-chunks/chunks_fts5.db",
+    "/home/endmin/dsh/data/chunks_fts5.db",
+)
+
+
+def resolve_full_db_path(explicit: str | None = None) -> str:
+    """Resolve full-corpus SQLite FTS5/trigram DB path with zero-config fallback."""
+    if explicit:
+        return explicit
+    for env_key in ("ICT_TRACK2_FULL_DB", "ICT_TRACK2_DB"):
+        val = (os.environ.get(env_key) or "").strip()
+        if val and os.path.isfile(val):
+            return val
+    for cand in DEFAULT_FULL_DB_CANDIDATES:
+        if os.path.isfile(cand):
+            return cand
+    env_data = (os.environ.get("ICT_TRACK2_DATA") or "").strip()
+    if env_data and os.path.isfile(env_data):
+        return env_data
+    return DATA_FILE
 
 # 返回片段的最大长度（字符）。全文由知识库提供，MCP 只给定位 + 片段。
 SNIPPET_LIMIT = 600
@@ -741,16 +780,321 @@ def _absorb(rep: ScanResult, fields: dict) -> None:
             rep.sentence_example = fields.get("context_sentence") or ""
 
 
+def format_verify_result(rep: ScanResult, *, strict: bool = False) -> dict:
+    """Format a ScanResult into the QuoteVerification-1.0 verify_quote response dict."""
+    hits = rep.hits
+    verbatim = rep.verbatim
+    risk_flags: list[str] = []
+    if rep.omitted_negation:
+        risk_flags.append("omitted_negation")
+    if rep.long_omission:
+        risk_flags.append("long_omission")
+    if rep.dropped_segments:
+        risk_flags.append("unverified_segment")
+    if rep.sentence_neg_ratio >= 0.5 and not rep.fragment:
+        risk_flags.append("context_negation")
+    if rep.dangling_comparison:
+        risk_flags.append("dangling_comparison")
+    if rep.dropped_qualifiers:
+        risk_flags.append("dropped_qualifier")
+    partial = bool(risk_flags)
+    verified = bool(hits) and not partial
+    if strict and hits:
+        strict_flags = []
+        if rep.fragment:
+            strict_flags.append("fragment")
+        if rep.generic:
+            strict_flags.append("generic")
+        if rep.sentence_negation:
+            strict_flags.append("context_negation")
+        if strict_flags:
+            risk_flags = list(dict.fromkeys(risk_flags + strict_flags))
+            partial = True
+            verified = False
+    if rep.short:
+        msg = (f"引用规范化后仅 {rep.qlen} 字，短于可核验下限"
+               f"（{MIN_QUOTE_CHARS} 字），无法核验——这不等于语料中"
+               "不存在，请补充成完整句子再查。")
+    elif not hits:
+        msg = "语料中未找到该引用，不能作为依据使用。"
+    elif "omitted_negation" in risk_flags:
+        words = rep.negation_words
+        msg = ("引用内容在语料中存在，但省略或边界处含否定/转折词（原文侧："
+               + "、".join(words[:5])
+               + "），引用把否定框架去掉了，语义可能反转——不能当原文引用。")
+    elif "long_omission" in risk_flags:
+        msg = (f"引用内容在语料中存在，但被省略的原文跨度达 {rep.gap_max} 字"
+               "（阈值 40），两段原文相距过远，属拼接而非省略——"
+               "不能当原文引用。")
+    elif "unverified_segment" in risk_flags:
+        msg = (f"引用内容在语料中存在，但省略号后有 {len(rep.dropped_segments)}"
+               f" 段过短（{'、'.join(rep.dropped_segments[:5])}），"
+               "短于分段下限、未参与核验——不能当原文引用，"
+               "请把这些段补成完整句子再查。")
+    elif "dangling_comparison" in risk_flags:
+        msg = ("引用在量词比较词上截断（「不得少于/不超过…」），原文紧接着"
+               "就是具体数字——数量是这句话的全部信息量，不能当原文引用，"
+               "请把数字一并引出。")
+    elif "dropped_qualifier" in risk_flags:
+        _kinds = {"exception": "例外", "condition": "条件",
+                  "strength": "限定强度", "scope": "主体范围"}
+        _shown = "、".join(
+            f"「{d['text']}」（{_kinds.get(d['kind'], d['kind'])}）"
+            for d in rep.dropped_qualifiers[:4])
+        msg = ("引用内容在语料中存在，但原文在被引用片段旁边还有限定语、"
+               f"引用没有带上：{_shown}——丢掉限定语会把局部规则读成普遍"
+               "规则（范围/条件/例外/强度被削掉），不能当原文引用，"
+               "请连同限定语一起引出。")
+    elif "context_negation" in risk_flags:
+        msg = ("引用内容在语料中存在，但所在原句含否定/转折框架而引用不含"
+               f"（原句：「{rep.sentence_example[:60]}…」）——引用等于把"
+               "禁止性表述读成事实陈述，不能当原文引用，请回到原句核对。")
+    elif verbatim:
+        msg = "引用逐字可在语料中核实。"
+    else:
+        msg = ("引用内容可在语料中核实，但为省略写法（含「……」），非逐字——"
+               "如需精确回查请让模型给出原文。")
+    generic = rep.generic
+    if generic and hits:
+        msg += (f" 注意：该引用命中 {rep.block_hits} 块"
+                f"（占语料 {rep.specificity:.1%}），区分度低，"
+                "不宜单独作为依据。")
+    fragment = rep.fragment
+    if fragment and hits:
+        if rep.sentence_negation:
+            msg += (f" 警告：该引用仅 {rep.qlen} 字，是原句的一截；"
+                    f"所在原句含否定/转折（「{rep.sentence_example[:40]}…」），"
+                    "单独引用可能把禁止性表述读成事实陈述，请回到原句核对。")
+        else:
+            msg += (f" 提示：该引用仅 {rep.qlen} 字，只能证明这些字"
+                    "在语料中出现过，不能证明整句语境。")
+    return {
+        "quote": rep.quote,
+        "verified": verified,
+        "partial": partial,
+        "verbatim": verbatim,
+        "risk_flags": risk_flags,
+        "match_kinds": rep.match_kinds,
+        "hit_count": rep.matched,
+        "returned_hits": len(hits),
+        "dropped_segments": rep.dropped_segments,
+        "dropped_qualifiers": rep.dropped_qualifiers,
+        "specificity": rep.specificity,
+        "generic": generic,
+        "fragment": fragment,
+        "hits": hits,
+        "message": msg,
+    }
+
+
+def _is_sqlite_file(path: str) -> bool:
+    if path.startswith("file:"):
+        return True
+    low = path.lower()
+    if low.endswith((".db", ".sqlite", ".sqlite3")):
+        return True
+    if os.path.isfile(path):
+        try:
+            with open(path, "rb") as f:
+                return f.read(16) == b"SQLite format 3\x00"
+        except OSError:
+            return False
+    return False
+
+
+def _matching_sidecar_db(path: str) -> str | None:
+    """Return a prebuilt sidecar SQLite index DB if it matches path's size/mtime."""
+    if not os.path.isfile(path) or path.startswith("file:"):
+        return None
+    abs_p = os.path.abspath(path)
+    cands = [
+        abs_p + ".fts5.db",
+        os.path.join(os.path.dirname(abs_p), "chunks_fts5.db"),
+    ]
+    st = os.stat(abs_p)
+    for dbp in cands:
+        if not os.path.isfile(dbp):
+            continue
+        try:
+            con = sqlite3.connect(f"file:{dbp}?mode=ro", uri=True)
+            rows = dict(con.execute(
+                "SELECT k, v FROM meta WHERE k IN ('data_path','src_size','src_mtime_ns','schema_version')"
+            ).fetchall())
+            con.close()
+            if (rows.get("schema_version") == "1"
+                    and os.path.basename(rows.get("data_path", "")) == os.path.basename(abs_p)
+                    and rows.get("src_size") == str(st.st_size)
+                    and rows.get("src_mtime_ns") == str(st.st_mtime_ns)):
+                return dbp
+        except Exception:
+            continue
+    return None
+
+
+def _decode_postings(comp: int, blob: bytes) -> array.array:
+    raw = zlib.decompress(blob) if comp == 1 else blob
+    arr = array.array("I")
+    arr.frombytes(raw)
+    return arr
+
+
+def _fts5_phrase(s: str) -> str:
+    return '"' + s.replace('"', '""') + '"'
+
+
+class _SQLiteChunkMap(Mapping):
+    """Lazy read-only Mapping proxy for chunks stored in SQLite (zero full-corpus RAM load)."""
+
+    def __init__(self, corpus_obj: Corpus) -> None:
+        self._c = corpus_obj
+
+    def __len__(self) -> int:
+        return self._c._total_chunks
+
+    def __contains__(self, key: object) -> bool:
+        if not isinstance(key, str):
+            return False
+        con = self._c._conn()
+        row = con.execute("SELECT 1 FROM chunks WHERE cid = ?", (key,)).fetchone()
+        return row is not None
+
+    def __getitem__(self, key: str) -> Chunk:
+        c = self._c.lookup(key)
+        if c is None:
+            raise KeyError(key)
+        return c
+
+    def get(self, key: str, default=None):
+        if not isinstance(key, str):
+            return default
+        c = self._c.lookup(key)
+        return default if c is None else c
+
+    def __iter__(self) -> Iterator[str]:
+        con = self._c._conn()
+        cur = con.execute("SELECT cid FROM chunks ORDER BY id")
+        while True:
+            batch = cur.fetchmany(1024)
+            if not batch:
+                break
+            for (cid,) in batch:
+                yield cid
+
+    def values(self) -> Iterator[Chunk]:  # type: ignore[override]
+        con = self._c._conn()
+        cur = con.execute(
+            "SELECT c.cid, d.doc_id, c.char_offset, d.title, d.date, d.source, c.ztext "
+            "FROM chunks c JOIN docs d ON c.doc_idx = d.doc_idx ORDER BY c.id"
+        )
+        while True:
+            batch = cur.fetchmany(256)
+            if not batch:
+                break
+            for cid, doc_id, off, title, date, source, ztext in batch:
+                yield Chunk(
+                    chunk_id=cid, doc_id=doc_id, char_offset=off,
+                    title=title, date=date, source=source,
+                    text=zlib.decompress(ztext).decode("utf-8"),
+                )
+
+
+class _SQLiteDocMap(Mapping):
+    """Lazy read-only Mapping proxy for document metadata stored in SQLite."""
+
+    def __init__(self, corpus_obj: Corpus) -> None:
+        self._c = corpus_obj
+
+    def __len__(self) -> int:
+        return self._c._total_docs
+
+    def __getitem__(self, doc_id: str) -> dict:
+        con = self._c._conn()
+        row = con.execute(
+            "SELECT doc_id, title, date, source FROM docs WHERE doc_id = ?", (doc_id,)
+        ).fetchone()
+        if row is None:
+            raise KeyError(doc_id)
+        return {"doc_id": row[0], "title": row[1], "date": row[2], "source": row[3], "chunks": []}
+
+    def __iter__(self) -> Iterator[str]:
+        con = self._c._conn()
+        cur = con.execute("SELECT doc_id FROM docs ORDER BY doc_idx")
+        while True:
+            batch = cur.fetchmany(1024)
+            if not batch:
+                break
+            for (did,) in batch:
+                yield did
+
+
 class Corpus:
-    """内存语料库。15,000 块量级下，加载约 1 秒、占用约 40 MB。"""
+    """语料库索引与核验引擎：支持内存倒排（jsonl/jsonl.gz）与 SQLite 全量索引（<1ms）。"""
 
     def __init__(self, path: str = DATA_FILE, snippet_limit: int = SNIPPET_LIMIT):
         self.path = path
         self.snippet_limit = snippet_limit
-        self.chunks: dict[str, Chunk] = {}
-        self.docs: dict[str, dict] = {}
+        self._db_mode = False
+        self._db_path: str | None = None
+        self._tls = threading.local()
+        self._meta: dict[str, str] = {}
+        self._total_chunks = 0
+        self._total_docs = 0
+
+        self.chunks: dict[str, Chunk] | _SQLiteChunkMap = {}
+        self.docs: dict[str, dict] | _SQLiteDocMap = {}
         self._norm_text: dict[str, str] = {}
-        self._load()
+        self._ordered_chunks: list[Chunk] = []
+        self._inv: dict[str, list[int]] | None = None
+        self._inv_lock = threading.Lock()
+
+        if _is_sqlite_file(self.path):
+            self._init_sqlite(self.path)
+        else:
+            sidecar = _matching_sidecar_db(self.path)
+            if sidecar is not None:
+                self._init_sqlite(sidecar)
+            else:
+                self._load()
+
+    def _init_sqlite(self, db_path: str) -> None:
+        if not db_path.startswith("file:") and not os.path.isfile(db_path):
+            raise FileNotFoundError(f"SQLite 索引库不存在：{db_path}")
+        self._db_mode = True
+        self._db_path = db_path
+        con = self._conn()
+        self._meta = dict(con.execute("SELECT k, v FROM meta").fetchall())
+        self._total_chunks = int(self._meta.get("total_chunks") or con.execute("SELECT COUNT(*) FROM chunks").fetchone()[0])
+        self._total_docs = int(self._meta.get("total_docs") or con.execute("SELECT COUNT(*) FROM docs").fetchone()[0])
+        has_gdf = con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='gdf'").fetchone()
+        # gdf = compact gram->df directory (dense pages); fall back to inv on older DBs
+        self._df_table = "gdf" if has_gdf else "inv"
+        self.chunks = _SQLiteChunkMap(self)  # type: ignore[assignment]
+        self.docs = _SQLiteDocMap(self)      # type: ignore[assignment]
+
+    def _db_uri(self) -> str:
+        assert self._db_path is not None
+        if self._db_path.startswith("file:"):
+            return self._db_path
+        return f"file:{os.path.abspath(self._db_path)}?mode=ro"
+
+    def _conn(self) -> sqlite3.Connection:
+        con = getattr(self._tls, "con", None)
+        if con is None:
+            con = sqlite3.connect(self._db_uri(), uri=True, check_same_thread=False)
+            con.execute("PRAGMA query_only = ON")
+            con.execute("PRAGMA mmap_size = 536870912")
+            con.execute("PRAGMA cache_size = -65536")
+            self._tls.con = con
+        return con
+
+    def close(self) -> None:
+        con = getattr(self._tls, "con", None)
+        if con is not None:
+            try:
+                con.close()
+            except Exception:
+                pass
+            self._tls.con = None
 
     def _load(self) -> None:
         if not os.path.isfile(self.path):
@@ -768,10 +1112,18 @@ class Corpus:
                 if not line:
                     continue
                 try:
-                    d = json.loads(line)
-                except json.JSONDecodeError as e:
+                    d = _json_loads(line)
+                except Exception as e:
+                    if isinstance(e, json.JSONDecodeError):
+                        msg = e.msg
+                    else:
+                        try:
+                            json.loads(line)
+                            msg = str(e)
+                        except json.JSONDecodeError as je:
+                            msg = je.msg
                     raise ValueError(
-                        f"{self.path}: 第 {n} 行: JSON 解析失败（{e.msg}）"
+                        f"{self.path}: 第 {n} 行: JSON 解析失败（{msg}）"
                     ) from e
                 try:
                     c = Chunk(
@@ -787,198 +1139,411 @@ class Corpus:
                     raise ValueError(
                         f"{self.path}: 第 {n} 行: 字段非法（{type(e).__name__}: {e}）"
                     ) from e
-                self.chunks[c.chunk_id] = c
-                doc = self.docs.setdefault(
+                self.chunks[c.chunk_id] = c  # type: ignore[index]
+                self._ordered_chunks.append(c)
+                doc = self.docs.setdefault(  # type: ignore[union-attr]
                     c.doc_id,
                     {"doc_id": c.doc_id, "title": c.title, "date": c.date,
                      "source": c.source, "chunks": []},
                 )
                 doc["chunks"].append(c.chunk_id)
+        self._total_chunks = len(self._ordered_chunks)
+        self._total_docs = len(self.docs)
+
+    def _ensure_mem_inv(self) -> dict[str, list[int]]:
+        inv = self._inv
+        if inv is not None:
+            return inv
+        with self._inv_lock:
+            if self._inv is not None:
+                return self._inv
+            built: dict[str, list[int]] = defaultdict(list)
+            norm_cache = self._norm_text
+            for idx, c in enumerate(self._ordered_chunks):
+                cn = norm_cache.get(c.chunk_id)
+                if cn is None:
+                    cn = normalize(c.text)
+                    norm_cache[c.chunk_id] = cn
+                n = len(cn)
+                if n >= 3:
+                    for g in {cn[j:j + 3] for j in range(n - 2)}:
+                        built[g].append(idx)
+            self._inv = dict(built)
+            return self._inv
 
     # ---- 工具 1：精确回查 ----
     def lookup(self, chunk_id: str) -> Chunk | None:
-        # 非字符串输入（MCP 层已挡，但直接调库时仍可能传入）——
-        # `(123 or "").strip()` 会抛 AttributeError，这里提前返回 None。
         if not isinstance(chunk_id, str):
             return None
-        return self.chunks.get(chunk_id.strip())
+        cid = chunk_id.strip()
+        if not cid:
+            return None
+        if not self._db_mode:
+            return self.chunks.get(cid)  # type: ignore[return-value]
+        con = self._conn()
+        row = con.execute(
+            "SELECT c.cid, d.doc_id, c.char_offset, d.title, d.date, d.source, c.ztext "
+            "FROM chunks c JOIN docs d ON c.doc_idx = d.doc_idx WHERE c.cid = ?",
+            (cid,),
+        ).fetchone()
+        if row is None:
+            return None
+        return Chunk(
+            chunk_id=row[0], doc_id=row[1], char_offset=row[2],
+            title=row[3], date=row[4], source=row[5],
+            text=zlib.decompress(row[6]).decode("utf-8"),
+        )
 
     # ---- 工具 2：引用验证 ----
     def _norm(self, c: Chunk) -> str:
-        """规范化文本，惰性缓存。
-
-        verify 要遍历全部块；每次重算 normalize 是 679 ms/次的主因（实测），
-        缓存后降到 5 ms/次。缓存按需构建，代价是首次调用稍慢。
-        """
         n = self._norm_text.get(c.chunk_id)
         if n is None:
             n = normalize(c.text)
             self._norm_text[c.chunk_id] = n
         return n
 
+    def _inv_cands_mem(self, segs: list[str]) -> list[int] | None:
+        grams = list(dict.fromkeys(
+            s[j:j + 3] for s in segs for j in range(len(s) - 2)
+        ))
+        if not grams:
+            return None
+        inv = self._ensure_mem_inv()
+        lists: list[list[int]] = []
+        for g in grams:
+            lst = inv.get(g)
+            if not lst:
+                return []
+            lists.append(lst)
+        lists.sort(key=len)
+        cands = set(lists[0])
+        for lst in lists[1:]:
+            if len(cands) <= 16 and len(lst) > len(cands) * 40:
+                break
+            cands.intersection_update(lst)
+            if not cands:
+                return []
+            if len(cands) <= 4:
+                break
+        return sorted(cands)
+
+    def _inv_cands_sqlite(self, segs: list[str]) -> list[int] | None:
+        grams = list(dict.fromkeys(
+            s[j:j + 3] for s in segs for j in range(len(s) - 2)
+        ))
+        if not grams:
+            return None
+        con = self._conn()
+        df_rows: list[tuple[str, int]] = []
+        # Chunk IN-clauses cleanly well below SQLite's variable limit
+        for i in range(0, len(grams), 200):
+            batch = grams[i:i + 200]
+            ph = ",".join("?" * len(batch))
+            df_rows.extend(con.execute(f"SELECT gram, df FROM {self._df_table} WHERE gram IN ({ph})", batch).fetchall())
+        if len(df_rows) < len(grams):
+            return []
+        df_rows.sort(key=lambda r: r[1])
+        if df_rows[0][1] == 0:
+            return []
+
+        first_g = df_rows[0][0]
+        comp, blob = con.execute("SELECT comp, postings FROM inv WHERE gram = ?", (first_g,)).fetchone()
+        cands = set(_decode_postings(comp, blob))
+        if len(cands) <= 1:
+            return sorted(cands)
+
+        for idx, (g, df) in enumerate(df_rows[1:], 1):
+            if len(cands) <= 16 and df > len(cands) * 40:
+                break
+            # Cost cut-off: once 2+ lists are intersected, decoding a posting list far larger
+            # than the surviving candidate set costs more than just text-checking those
+            # candidates (each is verified by an exact substring find anyway, so stopping
+            # early can only add candidates, never drop a true hit).
+            if idx >= 2 and df > len(cands) * 64:
+                break
+            comp, blob = con.execute("SELECT comp, postings FROM inv WHERE gram = ?", (g,)).fetchone()
+            arr = _decode_postings(comp, blob)
+            if len(cands) * 32 < len(arr):
+                filtered = set()
+                n_arr = len(arr)
+                for x in cands:
+                    p = bisect.bisect_left(arr, x)
+                    if p < n_arr and arr[p] == x:
+                        filtered.add(x)
+                cands = filtered
+            else:
+                cands.intersection_update(arr)
+            if not cands:
+                return []
+            if idx >= 2 and len(cands) <= 4:
+                break
+        return sorted(cands)
+
+    def _fetch_sqlite_rows(self, rowids: list[int]):
+        con = self._conn()
+        sql_head = (
+            "SELECT c.id, c.cid, d.doc_id, c.char_offset, d.title, d.date, d.source, c.flags, c.ztext "
+            "FROM chunks c JOIN docs d ON c.doc_idx = d.doc_idx WHERE c.id IN ("
+        )
+        for i in range(0, len(rowids), 500):
+            batch = rowids[i:i + 500]
+            ph = ",".join("?" * len(batch))
+            for row in con.execute(sql_head + ph + ") ORDER BY c.id", batch).fetchall():
+                yield row
+
+    def _iter_all_sqlite_rows(self):
+        con = self._conn()
+        cur = con.execute(
+            "SELECT c.id, c.cid, d.doc_id, c.char_offset, d.title, d.date, d.source, c.flags, c.ztext "
+            "FROM chunks c JOIN docs d ON c.doc_idx = d.doc_idx ORDER BY c.id"
+        )
+        while True:
+            batch = cur.fetchmany(500)
+            if not batch:
+                break
+            for row in batch:
+                yield row
+
+    @staticmethod
+    def _record_hit(
+        rep: ScanResult,
+        c: Chunk,
+        snippet_limit: int,
+        match_kind: str,
+        body: str,
+        spans: list[tuple[int, int]],
+        qn: str,
+        q_marks: list[str],
+        probe_sentence: bool,
+        max_hits: int,
+        flags: int,
+        need_dq: bool,
+        need_quant: bool,
+        extra_hit_fields: dict | None = None,
+    ) -> None:
+        if len(rep.hits) < max_hits:
+            h = {**c.to_dict(snippet_limit), "match": match_kind}
+            if extra_hit_fields:
+                h.update(extra_hit_fields)
+            h.update(_risk_fields(body, spans, qn, q_marks))
+            rep.hits.append(h)
+            _absorb(rep, h)
+            return
+
+        # Fast skip when precomputed chunk flags prove zero risk markers exist in this chunk
+        has_gaps = len(spans) > 1
+        need_risk = has_gaps or (flags & 1) or (need_dq and (flags & 2)) or (need_quant and (flags & 4))
+        if need_risk:
+            f, _ = _risk_core(body, spans, qn, q_marks)
+            _absorb(rep, f)
+        if probe_sentence and (flags & 1):
+            s = _sentence_of(body, spans[0][0], spans[-1][1])
+            if _negation_marks(s):
+                rep.sentence_neg_blocks += 1
+                if not rep.sentence_negation:
+                    rep.sentence_negation = True
+                    rep.sentence_example = s
+
     def verify_report(self, quote: str, max_hits: int = 10,
                       min_len: int = MIN_QUOTE_CHARS) -> ScanResult:
-        """在语料中查找引用文本，返回**全量风险扫描** + 截断后的命中列表。
-
-        三级：精确 → 规范化（去空白 + 全角转半角）→ 省略号分段。
-
-        `max_hits` 只决定 `hits` 里有几条；风险事实（`omitted_negation` /
-        `long_omission` / `sentence_negation`）对**该级全部命中**都算一遍，
-        所以同一条引用不会因为调用方要了 10 条还是 500 条而改判。
-
-        每条返回的命中除了定位信息，还带一组风险事实（`_risk_fields`）：
-          - `omitted` / `omitted_len`：被省略号吞掉的原文（截断 40 字）与总字数
-          - `omitted_negation`：原文侧（省略区或命中区间前后 3 字）有否定/转折词，
-            而引用本身没有 ⇒ 语义可能被反转（「不得借乡村振兴之名……」→
-            「借乡村振兴之名……」）
-          - `long_omission`：单个省略区 > 40 字 ⇒ 跨度失控，是拼接不是省略
-          - `context_before` / `context_after`：命中区间前后各 3 字，供人核对
-          - `block_hits` / `specificity` / `generic`：该引用命中多少块、占语料多少、
-            是否已无区分度（6 字高频短语在 2000 块样本里能命中 41.7%）
-
-        分段命中要求各段在同一块里**按原文顺序、且互不重叠**出现：查找用游标
-        推进（`find(s, start)`），下一段必须整体落在上一段之后。逆序或重叠说明是
-        拼接而非省略，自然查不到。
-        """
+        """在语料中查找引用文本，返回全量风险扫描 + 截断后的命中列表。"""
         q = (quote or "").strip()
         qn = normalize(q)
-        qlen = len(qn)          # 零宽/空白不计入：H1 的判定基础
+        qlen = len(qn)
         max_hits = max(0, int(max_hits))
-        rep = ScanResult(quote=q, qn=qn, qlen=qlen, total=len(self.chunks))
+        rep = ScanResult(quote=q, qn=qn, qlen=qlen, total=self._total_chunks)
         if qlen < min_len:
-            # 太短 ⇒ 不查。但「不查」不是「不存在」，由调用方按 short 措辞。
             rep.short = True
             return rep
         q_marks = _negation_marks(qn)
-        # 整句语境原本只在短引用（fragment）时才按需补算。R1/A2 之后它要参与
-        # `verified`（升为 context_negation），必须对**全量命中**都成立 —— 否则
-        # 同一条引用会不会被拦，取决于风险命中排在第 1 条还是第 11 条（B1 的
-        # 同一个坑）。引用自身带否定词时不需要：sentence_negation 的定义里就
-        # 要求「引用侧没有同类标记」。
         probe_sentence = not q_marks
+        need_dq = qlen >= FRAGMENT_CHARS
+        tail_win = _trail(qn, n=8)
+        need_quant = any(tail_win.endswith(w) for w in _QUANT_TAIL)
 
-        # ---- 一级：精确 ----
+        if not self._db_mode:
+            cands_idx = self._inv_cands_mem([qn])
+            if cands_idx is None:
+                cand_chunks = self._ordered_chunks
+            else:
+                cand_chunks = [self._ordered_chunks[idx] for idx in cands_idx]
+
+            # ---- Level 1: exact ----
+            matched = 0
+            for c in cand_chunks:
+                j = c.text.find(q)
+                if j < 0:
+                    continue
+                matched += 1
+                self._record_hit(
+                    rep, c, self.snippet_limit, "exact", c.text, [(j, j + len(q))],
+                    qn, q_marks, probe_sentence, max_hits, 0x7, need_dq, need_quant,
+                )
+            if matched:
+                rep.matched = matched
+                return self._seal(rep)
+
+            # ---- Level 2: normalized ----
+            matched = 0
+            for c in cand_chunks:
+                cn = self._norm(c)
+                j = cn.find(qn)
+                if j < 0:
+                    continue
+                matched += 1
+                self._record_hit(
+                    rep, c, self.snippet_limit, "normalized", cn, [(j, j + qlen)],
+                    qn, q_marks, probe_sentence, max_hits, 0x7, need_dq, need_quant,
+                )
+            if matched:
+                rep.matched = matched
+                return self._seal(rep)
+
+            # ---- Level 3: segments ----
+            raw_segs = [s.strip() for s in re.split(r"…+|\.{3,}|⋯+", qn)]
+            segs = [s for s in raw_segs if len(s) >= MIN_SEGMENT_CHARS]
+            dropped = [s for s in raw_segs if s and len(s) < MIN_SEGMENT_CHARS]
+            if len(raw_segs) < 2 or not segs:
+                return rep
+            seg_cands_idx = self._inv_cands_mem(segs)
+            seg_chunks = self._ordered_chunks if seg_cands_idx is None else [self._ordered_chunks[idx] for idx in seg_cands_idx]
+            matched = 0
+            for c in seg_chunks:
+                cn = self._norm(c)
+                pos: list[int] = []
+                start = 0
+                for s in segs:
+                    j = cn.find(s, start)
+                    if j < 0:
+                        break
+                    pos.append(j)
+                    start = j + len(s)
+                if len(pos) != len(segs):
+                    continue
+                matched += 1
+                spans = [(pos[i], pos[i] + len(segs[i])) for i in range(len(segs))]
+                span = spans[-1][1] - spans[0][0]
+                self._record_hit(
+                    rep, c, self.snippet_limit, "segments", cn, spans,
+                    qn, q_marks, probe_sentence, max_hits, 0x7, need_dq, need_quant,
+                    extra_hit_fields={
+                        "segments": len(segs),
+                        "span_ratio": round(span / max(1, len(cn)), 3),
+                    },
+                )
+            rep.matched = matched
+            rep.dropped_segments = dropped
+            return self._seal(rep)
+
+        # ---- SQLite backend ----
+        cands_ids = self._inv_cands_sqlite([qn])
+        decoded_cache: list[tuple[Chunk, int]] | None = [] if (cands_ids is not None and len(cands_ids) <= 500) else None
+        if cands_ids is None:
+            row_iter = self._iter_all_sqlite_rows()
+        elif not cands_ids:
+            row_iter = iter(())
+        else:
+            row_iter = self._fetch_sqlite_rows(cands_ids)
+
+        # ---- Level 1: exact ----
         matched = 0
-        for c in self.chunks.values():
-            j = c.text.find(q)
+        for _rid, cid, doc_id, off, title, date, source, flags, ztext in row_iter:
+            txt = zlib.decompress(ztext).decode("utf-8")
+            c = Chunk(cid, doc_id, off, title, date, source, txt)
+            if decoded_cache is not None:
+                decoded_cache.append((c, flags))
+            j = txt.find(q)
             if j < 0:
                 continue
             matched += 1
-            spans = [(j, j + len(q))]
-            if len(rep.hits) < max_hits:
-                h = {**c.to_dict(self.snippet_limit), "match": "exact",
-                     **_risk_fields(c.text, spans, qn, q_marks)}
-                rep.hits.append(h)
-                _absorb(rep, h)
-            else:
-                f, _ = _risk_core(c.text, spans, qn, q_marks)
-                _absorb(rep, f)
-                if probe_sentence:
-                    s = _sentence_of(c.text, spans[0][0], spans[-1][1])
-                    if _negation_marks(s):
-                        rep.sentence_neg_blocks += 1
-                        if not rep.sentence_negation:
-                            rep.sentence_negation = True
-                            rep.sentence_example = s
+            self._record_hit(
+                rep, c, self.snippet_limit, "exact", txt, [(j, j + len(q))],
+                qn, q_marks, probe_sentence, max_hits, flags, need_dq, need_quant,
+            )
         if matched:
             rep.matched = matched
             return self._seal(rep)
 
-        # ---- 二级：规范化 ----
+        # ---- Level 2: normalized ----
         matched = 0
-        for c in self.chunks.values():
-            cn = self._norm(c)
-            j = cn.find(qn)
-            if j < 0:
-                continue
-            matched += 1
-            spans = [(j, j + len(qn))]
-            if len(rep.hits) < max_hits:
-                h = {**c.to_dict(self.snippet_limit), "match": "normalized",
-                     **_risk_fields(cn, spans, qn, q_marks)}
-                rep.hits.append(h)
-                _absorb(rep, h)
-            else:
-                f, _ = _risk_core(cn, spans, qn, q_marks)
-                _absorb(rep, f)
-                if probe_sentence and not rep.sentence_negation:
-                    s = _sentence_of(cn, spans[0][0], spans[-1][1])
-                    if _negation_marks(s):
-                        rep.sentence_negation = True
-                        rep.sentence_example = s
+        if decoded_cache is not None:
+            for c, flags in decoded_cache:
+                cn = normalize(c.text)
+                j = cn.find(qn)
+                if j < 0:
+                    continue
+                matched += 1
+                self._record_hit(
+                    rep, c, self.snippet_limit, "normalized", cn, [(j, j + qlen)],
+                    qn, q_marks, probe_sentence, max_hits, flags, need_dq, need_quant,
+                )
+        elif cands_ids is None or cands_ids:
+            row_iter2 = self._iter_all_sqlite_rows() if cands_ids is None else self._fetch_sqlite_rows(cands_ids)
+            for _rid, cid, doc_id, off, title, date, source, flags, ztext in row_iter2:
+                txt = zlib.decompress(ztext).decode("utf-8")
+                cn = normalize(txt)
+                j = cn.find(qn)
+                if j < 0:
+                    continue
+                matched += 1
+                c = Chunk(cid, doc_id, off, title, date, source, txt)
+                self._record_hit(
+                    rep, c, self.snippet_limit, "normalized", cn, [(j, j + qlen)],
+                    qn, q_marks, probe_sentence, max_hits, flags, need_dq, need_quant,
+                )
         if matched:
             rep.matched = matched
             return self._seal(rep)
 
-        # ---- 三级：省略号分段 ----
-        # 模型常用「……」省略中间内容，整句无法逐字匹配，但每一段都能在同一篇
-        # 里找到 —— 这不是编造，是省略。段长下限单列（MIN_SEGMENT_CHARS）：
-        # 跟着引用下限一起放宽，会让零碎字词也参与拼装，凑出假命中。
+        # ---- Level 3: segments ----
         raw_segs = [s.strip() for s in re.split(r"…+|\.{3,}|⋯+", qn)]
         segs = [s for s in raw_segs if len(s) >= MIN_SEGMENT_CHARS]
-        # 短段不参与匹配约束，但不能因为它就把整条引用判成「查不到」：
-        # 「优化营商环境……好」的短段只有 1 字，修复前被过滤后只剩 1 段 →
-        # 整条判「未找到」，而前半段本身命中 5598 块（M6）。短段记进
-        # dropped_segments 回传，由调用方知道「这几段没核验」。
         dropped = [s for s in raw_segs if s and len(s) < MIN_SEGMENT_CHARS]
-        if len(raw_segs) < 2:
-            return rep          # 没有省略号：二级已试过整串，不必再扫一遍
-        if not segs:
-            return rep          # 全是短段：没有任何可定位的长段
+        if len(raw_segs) < 2 or not segs:
+            return rep
+        seg_cands_ids = self._inv_cands_sqlite(segs)
+        if seg_cands_ids is None:
+            seg_iter = self._iter_all_sqlite_rows()
+        elif not seg_cands_ids:
+            seg_iter = iter(())
+        else:
+            seg_iter = self._fetch_sqlite_rows(seg_cands_ids)
         matched = 0
-        for c in self.chunks.values():
-            cn = self._norm(c)
+        for _rid, cid, doc_id, off, title, date, source, flags, ztext in seg_iter:
+            txt = zlib.decompress(ztext).decode("utf-8")
+            cn = normalize(txt)
             pos: list[int] = []
-            start = 0                      # 游标：下一段只能从上一段之后开始找
+            start = 0
             for s in segs:
                 j = cn.find(s, start)
                 if j < 0:
                     break
                 pos.append(j)
-                start = j + len(s)         # 游标推进 ⇒ 起点递增且区间不重叠
+                start = j + len(s)
             if len(pos) != len(segs):
-                continue                   # 逆序 / 重叠 / 跨块 ⇒ 不是省略
+                continue
             matched += 1
+            c = Chunk(cid, doc_id, off, title, date, source, txt)
             spans = [(pos[i], pos[i] + len(segs[i])) for i in range(len(segs))]
             span = spans[-1][1] - spans[0][0]
-            if len(rep.hits) < max_hits:
-                h = {**c.to_dict(self.snippet_limit), "match": "segments",
-                     "segments": len(segs),
-                     "span_ratio": round(span / max(1, len(cn)), 3),
-                     **_risk_fields(cn, spans, qn, q_marks)}
-                rep.hits.append(h)
-                _absorb(rep, h)
-            else:
-                f, _ = _risk_core(cn, spans, qn, q_marks)
-                _absorb(rep, f)
-                if probe_sentence and not rep.sentence_negation:
-                    s = _sentence_of(cn, spans[0][0], spans[-1][1])
-                    if _negation_marks(s):
-                        rep.sentence_negation = True
-                        rep.sentence_example = s
+            self._record_hit(
+                rep, c, self.snippet_limit, "segments", cn, spans,
+                qn, q_marks, probe_sentence, max_hits, flags, need_dq, need_quant,
+                extra_hit_fields={
+                    "segments": len(segs),
+                    "span_ratio": round(span / max(1, len(cn)), 3),
+                },
+            )
         rep.matched = matched
         rep.dropped_segments = dropped
         return self._seal(rep)
 
     def verify(self, quote: str, max_hits: int = 10,
                min_len: int = MIN_QUOTE_CHARS) -> list[dict]:
-        """只看命中列表的便捷入口。风险扫描照样跑全量，见 `verify_report`。"""
         return self.verify_report(quote, max_hits=max_hits, min_len=min_len).hits
 
     @staticmethod
     def _seal(rep: ScanResult) -> ScanResult:
-        """给返回的命中补上「这条引用有多少区分度」，并汇总命中类型。
-
-        6 字短语「优化营商环境」在 2000 块样本里命中 834 块（41.7%），
-        能通过一切长度闸门，但作为「依据」毫无区分度。是否够用交给调用方判断：
-        这里只给事实，不改 `verified`。
-
-        `fragment` 同理：短于 FRAGMENT_CHARS 的引用只能证明「这几个字出现过」，
-        证明不了「这句话在语料里是这么说的」——「破坏营商环境」在原文里是
-        「不得出现……违反廉洁纪律、破坏营商环境的行为」的一截，拿它当依据
-        等于把禁止性列举当成事实陈述。6 字高频短语（「优化营商环境」）也算
-        fragment，所以它只能作提示，不能直接改判。
-        """
         rep.match_kinds = sorted({h.get("match", "") for h in rep.hits})
         spec, gen, frag, n = rep.specificity, rep.generic, rep.fragment, rep.matched
         for h in rep.hits:
@@ -989,46 +1554,228 @@ class Corpus:
         return rep
 
     # ---- 工具 3：来源清单 ----
-    def sources(self, topic: str | None = None, top: int = 30) -> dict:
-        """按来源/年份/文档统计。`top` 截断 `by_source` 与 `documents` 两个明细表。
+    def _sqlite_title_docs(self, term: str) -> list[tuple[int, str, str, str, str, int]]:
+        con = self._conn()
+        if len(term) >= 3:
+            try:
+                rows = con.execute(
+                    "SELECT d.doc_idx, d.doc_id, d.title, d.date, d.source, d.chunk_count "
+                    "FROM docs_fts JOIN docs d ON docs_fts.rowid = d.doc_idx "
+                    "WHERE docs_fts.title MATCH ?",
+                    (_fts5_phrase(term),),
+                ).fetchall()
+                return [r for r in rows if term in r[2]]
+            except sqlite3.OperationalError:
+                pass
+        rows = con.execute(
+            "SELECT doc_idx, doc_id, title, date, source, chunk_count FROM docs WHERE instr(title, ?) > 0",
+            (term,),
+        ).fetchall()
+        return rows
 
-        `top=0` 是合法取值：只要统计数字（`matched_chunks` / `matched_docs` /
-        `by_year`），不要任何明细 —— 调用方可以借此把响应压到几百字节。
-        `by_year` 与 `matched_*` **不受 top 截断**：年份基数天然很小（十几年），
-        截断它只会丢信息；明细表才需要上限（`TOP_MAX`，M4）。
-        """
-        top = min(max(0, int(top)), TOP_MAX)  # 上限见 TOP_MAX（M4）
+    def _sqlite_term_exists(self, term: str) -> bool:
+        if self._sqlite_title_docs(term):
+            return True
+        tn = normalize(term)
+        if len(tn) >= 3:
+            cands = self._inv_cands_sqlite([tn])
+            if not cands:
+                return False
+            for _rid, _cid, _did, _off, title, _dt, _src, _fl, zb in self._fetch_sqlite_rows(cands):
+                txt = zlib.decompress(zb).decode("utf-8")
+                if term in txt or term in title:
+                    return True
+            return False
+        con = self._conn()
+        cur = con.execute("SELECT ztext FROM chunks")
+        while True:
+            batch = cur.fetchmany(500)
+            if not batch:
+                break
+            for (zb,) in batch:
+                if term in zlib.decompress(zb).decode("utf-8"):
+                    return True
+        return False
+
+    def _sqlite_count_sub(self, sub: str, cap: int) -> int:
+        n = 0
+        title_docs = self._sqlite_title_docs(sub)
+        title_doc_idxs = set()
+        for didx, _did, _title, _dt, _src, cc in title_docs:
+            title_doc_idxs.add(didx)
+            n += cc
+            if n >= cap:
+                return n
+        sn = normalize(sub)
+        if len(sn) >= 3:
+            cands = self._inv_cands_sqlite([sn])
+            if not cands:
+                return n
+            # Cheap upper bound: if even title hits + total trigram cands < cap, still count accurately
+            con = self._conn()
+            for i in range(0, len(cands), 500):
+                batch = cands[i:i + 500]
+                ph = ",".join("?" * len(batch))
+                for didx, zb in con.execute(f"SELECT doc_idx, ztext FROM chunks WHERE id IN ({ph})", batch).fetchall():
+                    if didx in title_doc_idxs:
+                        continue
+                    if sub in zlib.decompress(zb).decode("utf-8"):
+                        n += 1
+                        if n >= cap:
+                            return n
+            return n
+        return n
+
+    def _mem_term_exists(self, term: str) -> bool:
+        tn = normalize(term)
+        if len(tn) >= 3:
+            cands = self._inv_cands_mem([tn])
+            if cands:
+                for idx in cands:
+                    c = self._ordered_chunks[idx]
+                    if term in c.text or term in c.title:
+                        return True
+            return any(term in d["title"] for d in self.docs.values())
+        return any(term in c.text or term in c.title for c in self._ordered_chunks)
+
+    def _mem_count_sub(self, sub: str, cap: int) -> int:
+        n = 0
+        seen_ids: set[int] = set()
+        sn = normalize(sub)
+        if len(sn) >= 3:
+            cands = self._inv_cands_mem([sn])
+            if cands:
+                for idx in cands:
+                    c = self._ordered_chunks[idx]
+                    if sub in c.text or sub in c.title:
+                        n += 1
+                        seen_ids.add(idx)
+                        if n >= cap:
+                            return n
+            # Check title-only hits where text did not contain sub
+            if any(sub in d["title"] for d in self.docs.values()):
+                for idx, c in enumerate(self._ordered_chunks):
+                    if idx not in seen_ids and sub in c.title:
+                        n += 1
+                        if n >= cap:
+                            return n
+            return n
+        for c in self._ordered_chunks:
+            if sub in c.text or sub in c.title:
+                n += 1
+                if n >= cap:
+                    break
+        return n
+
+    def sources(self, topic: str | None = None, top: int = 30) -> dict:
+        top = min(max(0, int(top)), TOP_MAX)
         topic = (topic or "").strip()
         if len(topic) > TOPIC_MAX:
-            # 见 TOPIC_MAX 的说明：超长 topic 会让 _best_substring 卡死
             topic = topic[:TOPIC_MAX]
+
+        if self._db_mode and not topic:
+            by_src_all = _json_loads(self._meta.get("by_source_top200") or "{}")
+            by_yr = _json_loads(self._meta.get("by_year") or "{}")
+            docs_all = _json_loads(self._meta.get("top_docs") or "[]")
+            return {
+                "topic": None,
+                "matched_by": None,
+                "matched_chunks": self._total_chunks,
+                "matched_docs": self._total_docs,
+                "by_source": dict(list(by_src_all.items())[:top]),
+                "by_year": by_yr,
+                "documents": docs_all[:top],
+            }
+
         matched_by = None
         if topic:
-            # 降级：模型常把整句问句当关键词传进来，直接子串匹配会 0 命中。
-            # 依次试「书名号/引号内的专名」→「按标点切出的长片段」→「整串」；
-            # 都不中时再滑窗找一个真正命中语料的子串。
+            exists_fn = self._sqlite_term_exists if self._db_mode else self._mem_term_exists
             for term in _topic_terms(topic):
-                if any(term in c.text or term in c.title for c in self.chunks.values()):
+                if exists_fn(term):
                     topic, matched_by = term, term
                     break
             else:
                 found = self._best_substring(topic)
                 if found:
                     topic, matched_by = found, found
+
         by_source: dict[str, int] = {}
         by_year: dict[str, int] = {}
         by_doc: dict[str, dict] = {}
-        for c in self.chunks.values():
-            if topic and topic not in c.text and topic not in c.title:
-                continue
-            by_source[c.source or "(未知)"] = by_source.get(c.source or "(未知)", 0) + 1
-            y = (c.date or "")[:4] or "(未知)"
-            by_year[y] = by_year.get(y, 0) + 1
-            d = by_doc.setdefault(
-                c.doc_id, {"doc_id": c.doc_id, "title": c.title,
-                           "date": c.date, "source": c.source, "chunks": 0}
-            )
-            d["chunks"] += 1
+
+        if self._db_mode:
+            title_docs = self._sqlite_title_docs(topic)
+            title_doc_idxs: set[int] = set()
+            for didx, did, title, date, source, cc in title_docs:
+                title_doc_idxs.add(didx)
+                sk = source or "(未知)"
+                by_source[sk] = by_source.get(sk, 0) + cc
+                yk = (date or "")[:4] or "(未知)"
+                by_year[yk] = by_year.get(yk, 0) + cc
+                by_doc[did] = {"doc_id": did, "title": title, "date": date, "source": source, "chunks": cc}
+
+            tn = normalize(topic)
+            if len(tn) >= 3:
+                cands = self._inv_cands_sqlite([tn]) or []
+                con = self._conn()
+                for i in range(0, len(cands), 500):
+                    batch = cands[i:i + 500]
+                    ph = ",".join("?" * len(batch))
+                    rows = con.execute(
+                        "SELECT d.doc_idx, d.doc_id, d.title, d.date, d.source, c.ztext "
+                        f"FROM chunks c JOIN docs d ON c.doc_idx = d.doc_idx WHERE c.id IN ({ph})",
+                        batch,
+                    ).fetchall()
+                    for didx, did, title, date, source, zb in rows:
+                        if didx in title_doc_idxs:
+                            continue
+                        if topic not in zlib.decompress(zb).decode("utf-8"):
+                            continue
+                        sk = source or "(未知)"
+                        by_source[sk] = by_source.get(sk, 0) + 1
+                        yk = (date or "")[:4] or "(未知)"
+                        by_year[yk] = by_year.get(yk, 0) + 1
+                        d = by_doc.setdefault(did, {"doc_id": did, "title": title, "date": date, "source": source, "chunks": 0})
+                        d["chunks"] += 1
+            else:
+                for _rid, _cid, did, _off, title, date, source, _fl, zb in self._iter_all_sqlite_rows():
+                    if did in by_doc and topic in title:
+                        continue
+                    if topic not in zlib.decompress(zb).decode("utf-8"):
+                        continue
+                    sk = source or "(未知)"
+                    by_source[sk] = by_source.get(sk, 0) + 1
+                    yk = (date or "")[:4] or "(未知)"
+                    by_year[yk] = by_year.get(yk, 0) + 1
+                    d = by_doc.setdefault(did, {"doc_id": did, "title": title, "date": date, "source": source, "chunks": 0})
+                    d["chunks"] += 1
+        else:
+            if topic:
+                tn = normalize(topic)
+                if len(tn) >= 3:
+                    cands_idx = self._inv_cands_mem([tn]) or []
+                    hit_docs = {d["doc_id"] for d in self.docs.values() if topic in d["title"]}
+                    if hit_docs:
+                        cand_chunks = self._ordered_chunks
+                    else:
+                        cand_chunks = [self._ordered_chunks[idx] for idx in cands_idx]
+                else:
+                    cand_chunks = self._ordered_chunks
+            else:
+                cand_chunks = self._ordered_chunks
+
+            for c in cand_chunks:
+                if topic and topic not in c.text and topic not in c.title:
+                    continue
+                by_source[c.source or "(未知)"] = by_source.get(c.source or "(未知)", 0) + 1
+                y = (c.date or "")[:4] or "(未知)"
+                by_year[y] = by_year.get(y, 0) + 1
+                d = by_doc.setdefault(
+                    c.doc_id, {"doc_id": c.doc_id, "title": c.title,
+                               "date": c.date, "source": c.source, "chunks": 0}
+                )
+                d["chunks"] += 1
+
         n = sum(by_source.values())
         out = {
             "topic": topic or None,
@@ -1045,25 +1792,14 @@ class Corpus:
         return out
 
     def _best_substring(self, topic: str, min_hits: int | None = None) -> str | None:
-        """从长句里滑窗找一个真正命中语料的子串。
-
-        只在前面的候选全部 0 命中时才调用（代价是 O(长度 × 块数)）。
-        同一长度里选命中块数最多的；命中数不到 min_hits 就试更短的。
-        全都不到 min_hits 则返回 None——宁可不匹配，也不给个无关词。
-
-        阈值随语料规模走：15,000 块的语料里，任意 3 字组合都能撞上几块，
-        固定 min_hits=5 会让无关问句也「命中」（实测命中 23 块）。取
-        max(5, 块数 // 200)：15,000 块对应 75，小语料仍用 5。
-        最短也从 3 字提到 4 字，进一步减少撞车。
-        """
         if min_hits is None:
-            min_hits = max(5, len(self.chunks) // 200)
-        # 英文（ASCII 字母为主）改走词序列滑窗，见 _best_word_span 的说明
+            min_hits = max(5, self._total_chunks // 200)
         if sum(1 for ch in topic if ch.isascii() and ch.isalpha()) * 2 > len(topic):
             return self._best_word_span(topic, min_hits)
-        cap = max(50, min_hits)   # 数够这么多就不必再数
+        cap = max(50, min_hits)
+        count_fn = self._sqlite_count_sub if self._db_mode else self._mem_count_sub
         best, best_n = None, 0
-        windows = 0               # 见 WINDOW_MAX：防止超长输入把这里变成 O(n²)
+        windows = 0
         for size in (8, 6, 5, 4):
             if len(topic) < size:
                 continue
@@ -1072,15 +1808,9 @@ class Corpus:
                 if windows > WINDOW_MAX:
                     return best if best_n >= min_hits else None
                 sub = topic[i:i + size]
-                # 以虚词/疑问词开头或结尾的子串没有检索价值，跳过
                 if not sub.strip() or sub[0] in _STOP_CHARS or sub[-1] in _STOP_CHARS:
                     continue
-                n = 0
-                for c in self.chunks.values():
-                    if sub in c.text or sub in c.title:
-                        n += 1
-                        if n >= cap:
-                            break
+                n = count_fn(sub, cap)
                 if n > best_n:
                     best, best_n = sub, n
                     if n >= cap:
@@ -1090,27 +1820,14 @@ class Corpus:
         return None
 
     def _best_word_span(self, topic: str, min_hits: int) -> str | None:
-        """英文长句：只在完整词序列上滑，绝不切开一个词。
-
-        字符级滑窗对英文是错的——它会把 `entanglement` 切成 `lement`，
-        而 `lement` 是 `element` 的碎片、在 RFC 语料里命中 556 块（32%），
-        于是一句无关英文被判成「有主题词」。中文没有词边界，字符滑窗成立；
-        英文必须按词滑。
-
-        先试 2–3 个词的组合（更专指），再退到单个词。
-        """
         words = [w for w in re.findall(r"[A-Za-z0-9]+", topic) if len(w) >= 4]
         cap = max(50, min_hits)
+        count_fn = self._sqlite_count_sub if self._db_mode else self._mem_count_sub
         best, best_n = None, 0
         for span in (2, 3, 1):
             for i in range(len(words) - span + 1):
                 sub = " ".join(words[i:i + span])
-                n = 0
-                for c in self.chunks.values():
-                    if sub in c.text or sub in c.title:
-                        n += 1
-                        if n >= cap:
-                            break
+                n = count_fn(sub, cap)
                 if n > best_n:
                     best, best_n = sub, n
                     if n >= cap:
@@ -1120,20 +1837,170 @@ class Corpus:
         return None
 
     def stats(self) -> dict:
-        """语料概况。字段与领域无关：换任何行业的语料，这里都能回答「装了多大」，
-        `top_sources` 与 `year_range` 用来快速判断装的是哪个领域的料。"""
-        years = sorted({(c.date or "")[:4] for c in self.chunks.values() if c.date})
+        if self._db_mode:
+            dp = self._meta.get("data_path") or os.path.abspath(self._db_path or self.path)
+            return {
+                "chunks": self._total_chunks,
+                "documents": self._total_docs,
+                "sources": int(self._meta.get("total_sources") or 0),
+                "data_file": os.path.basename(dp),
+                "data_path": dp,
+                "db_path": os.path.abspath(self._db_path) if self._db_path and not self._db_path.startswith("file:") else self._db_path,
+                "backend": "sqlite",
+                "year_range": self._meta.get("year_range") or None,
+                "top_sources": _json_loads(self._meta.get("top_sources") or "[]"),
+            }
+        years = sorted({(c.date or "")[:4] for c in self._ordered_chunks if c.date})
         src_count: dict[str, int] = {}
-        for c in self.chunks.values():
+        for c in self._ordered_chunks:
             k = c.source or "(未知)"
             src_count[k] = src_count.get(k, 0) + 1
         return {
-            "chunks": len(self.chunks),
-            "documents": len(self.docs),
+            "chunks": self._total_chunks,
+            "documents": self._total_docs,
             "sources": len(src_count),
             "data_file": os.path.basename(self.path),
             "data_path": os.path.abspath(self.path),
+            "backend": "memory",
             "year_range": f"{years[0]}-{years[-1]}" if years else None,
             "top_sources": [k for k, _ in sorted(src_count.items(),
                                                 key=lambda kv: -kv[1])[:3]],
         }
+
+
+class FastQuoteVerifier:
+    """Thread-safe <1ms full-corpus provenance verifier backed by SQLite trigram/FTS5 + LRU cache."""
+
+    def __init__(
+        self,
+        path: str | None = None,
+        *,
+        snippet_limit: int = SNIPPET_LIMIT,
+        cache_size: int = 4096,
+        warmup: bool = True,
+    ) -> None:
+        resolved = resolve_full_db_path(path)
+        self.corpus = Corpus(resolved, snippet_limit=snippet_limit)
+        self.path = resolved
+        self.cache_size = max(0, int(cache_size))
+        self._cache: OrderedDict[tuple[str, int, bool], dict] = OrderedDict()
+        self._lock = threading.Lock()
+        self._warm_thread: threading.Thread | None = None
+        if warmup and self.corpus._db_mode and getattr(self.corpus, "_df_table", "") == "gdf":
+            # Non-blocking: stream the compact gram->df directory (~0.4 GB) into the OS page
+            # cache so first-touch lookups skip cold random reads. Purely a cache hint.
+            self._warm_thread = threading.Thread(target=self._warm, name="track2-gdf-warmup", daemon=True)
+            self._warm_thread.start()
+
+    def _warm(self) -> None:
+        try:
+            con = sqlite3.connect(self.corpus._db_uri(), uri=True, check_same_thread=False)
+            try:
+                con.execute("SELECT COUNT(*) FROM gdf").fetchone()
+            finally:
+                con.close()
+        except Exception:
+            pass
+
+    def wait_warm(self, timeout: float | None = None) -> bool:
+        """Block until the background page-cache warmup finishes (True if done)."""
+        t = self._warm_thread
+        if t is None:
+            return True
+        t.join(timeout)
+        return not t.is_alive()
+
+    @property
+    def backend(self) -> str:
+        return "sqlite" if self.corpus._db_mode else "memory"
+
+    @property
+    def total_chunks(self) -> int:
+        return self.corpus._total_chunks
+
+    def stats(self) -> dict:
+        return self.corpus.stats()
+
+    def lookup(self, chunk_id: str) -> Chunk | None:
+        return self.corpus.lookup(chunk_id)
+
+    def lookup_dict(self, chunk_id: str, *, include_text: bool = True) -> dict | None:
+        cid_s = chunk_id if isinstance(chunk_id, str) else ("" if chunk_id is None else str(chunk_id))
+        c = self.corpus.lookup(cid_s)
+        if c is None:
+            return {
+                "found": False,
+                "chunk_id": cid_s,
+                "message": "语料中不存在该 chunk_id，该引用无法核实。",
+            }
+        out = {"found": True, **c.to_dict(self.corpus.snippet_limit)}
+        if include_text:
+            out["text"] = c.text
+        return out
+
+    def verify_report(self, quote: str, max_hits: int = 10,
+                      min_len: int = MIN_QUOTE_CHARS) -> ScanResult:
+        return self.corpus.verify_report(quote, max_hits=max_hits, min_len=min_len)
+
+    def verify(self, quote: str, max_hits: int = 10,
+               min_len: int = MIN_QUOTE_CHARS) -> list[dict]:
+        return self.verify_report(quote, max_hits=max_hits, min_len=min_len).hits
+
+    def verify_quote(self, quote: str, max_hits: int = 10, strict: bool = False) -> dict:
+        q = str(quote or "")
+        mh = max(0, int(max_hits))
+        st = bool(strict)
+        key = (q, mh, st)
+        if self.cache_size > 0:
+            with self._lock:
+                cached = self._cache.get(key)
+                if cached is not None:
+                    self._cache.move_to_end(key)
+                    return dict(cached)
+        rep = self.corpus.verify_report(q, max_hits=mh)
+        payload = format_verify_result(rep, strict=st)
+        if self.cache_size > 0:
+            with self._lock:
+                self._cache[key] = payload
+                self._cache.move_to_end(key)
+                while len(self._cache) > self.cache_size:
+                    self._cache.popitem(last=False)
+            return dict(payload)
+        return payload
+
+    def sources(self, topic: str | None = None, top: int = 30) -> dict:
+        return self.corpus.sources(topic=topic, top=top)
+
+    def close(self) -> None:
+        self.corpus.close()
+
+    def __enter__(self) -> FastQuoteVerifier:
+        return self
+
+    def __exit__(self, *_exc) -> None:
+        self.close()
+
+
+_VERIFIER_LOCK = threading.Lock()
+_VERIFIER_CACHE: dict[str | None, FastQuoteVerifier] = {}
+
+
+def get_fast_verifier(path: str | None = None) -> FastQuoteVerifier:
+    """Return a cached thread-safe FastQuoteVerifier instance."""
+    key = os.path.abspath(path) if path and not path.startswith("file:") else path
+    with _VERIFIER_LOCK:
+        v = _VERIFIER_CACHE.get(key)
+        if v is None:
+            v = FastQuoteVerifier(path)
+            _VERIFIER_CACHE[key] = v
+        return v
+
+
+def fast_verify_quote(
+    quote: str,
+    max_hits: int = 10,
+    strict: bool = False,
+    path: str | None = None,
+) -> dict:
+    """One-call full-corpus QuoteVerification-1.0 check (<1ms)."""
+    return get_fast_verifier(path).verify_quote(quote, max_hits=max_hits, strict=strict)

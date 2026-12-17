@@ -35,10 +35,12 @@ uv pip install --python .venv/bin/python -e .
 # 跑 MCP 服务（stdio）
 .venv/bin/ict-track2-mcp
 
-# 自测（四层，共 96 条判据）
+# 当前本地回归（2026-11-03，五组共 124/124）
 python3 scripts/build_data.py --self-test          # 数据生成 6/6
-python3 tests/test_lookup.py                       # 查询层 32/32
-.venv/bin/python tests/test_mcp_protocol.py        # MCP 协议往返 26/26
+python3 tests/test_lookup.py                       # 查询层 55/55
+python3 tests/test_mcp_protocol.py                 # MCP 协议往返 28/28
+python3 tests/test_http_transport.py               # HTTP 传输 25/25
+python3 tests/test_domains.py                      # 领域无关 10/10
 
 # 打包
 uv build          # → dist/ict_track2_mcp-0.1.0-py3-none-any.whl（11.7 MB，含数据）
@@ -53,9 +55,9 @@ uv build          # → dist/ict_track2_mcp-0.1.0-py3-none-any.whl（11.7 MB，�
 | 包体积 | **11.7 MB**（wheel） | `ls -la dist/` |
 | 语料规模 | 15,000 块 / 12,250 篇 / 1,112 万字 | 启动日志 |
 | **冷启动到首次响应** | **0.34 秒**（含语料加载） | `time (echo '{...tools/call...}' \| .venv/bin/ict-track2-mcp)` |
-| 第三方依赖 | **0 个** | 干净 venv 里 `importlib.util.find_spec('mcp') is False` 仍能跑通协议 |
+| 第三方依赖 | **0 个** | 干净 venv 里 `importlib.util.find_spec('mcp') is None` 仍能跑通协议 |
 | **`verify` 耗时** | **0 ms**（缓存命中后）· 首次含建缓存 0.7 s | 15,000 块语料实测；优化前 **679 ms/次**（每次都重算全文规范化） |
-| 自测 | 四层 6/6 · 52/52 · 28/28 · 10/10（**96 条**）· **领域通用性 110 条**（11 领域 × 10）· 语料生成器 34/34 | 见下「全领域通用」 |
+| 自测 | 2026-11-03 当前回归：数据 6/6、查询 55/55、MCP 28/28、HTTP 25/25、领域 10/10，共 **124/124**；另有历史 11 领域通用性评测 110/110 | 见下「全领域通用」 |
 
 **「零依赖」的验证方式**：建一个全新的 venv，只装本 wheel，确认里面没有 `mcp` SDK，然后跑完整协议往返——`initialize` 与 `verify_quote` 均正常。
 

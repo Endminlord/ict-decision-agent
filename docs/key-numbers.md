@@ -4,10 +4,12 @@
 
 ## 规模
 - 政务语料：**757,810 条 / 15.7 亿字符 / 4.18GB**（Apache-2.0）
-- ES 已入：**满库达成**——chunks 源 **1,864,451 块 / ES 现量 1,874,596 块**
-- 先进制造真实语料：**22 篇 / 119,981 字符 / 178 块**（gov.cn 政策库，8018fda）
+- ES 已入：**满库去重压实达成**——chunks 源 **1,864,451 块 / ES 压实后 1,864,451 块**（`int8_hnsw` + `_source.excludes` + URL 安全 `_id`，`13.31 GiB` / `6` 段，较 `42.74 GiB` 节省 `68.9%`）
+- **真实政府政策语料 22 篇 / 119,981 字符 / 178 块**（gov.cn 政策库，8018fda，strict 30 条）。这是政策文本，**不等于真实工艺手册或行业标准全文**。
+- MIG-002：**12 篇 / 25 块合成工艺语料**，只验证零改码迁移机制，不代表真实工业效果。
 
-## 评测（◈ seed2026 · 100 题分层）
+## 评测（◈ seed2026 基线 vs 满库优化后）
+### 1) seed2026 冻结基线（100 题分层，15,494 子集口径）
 | 层 | 成绩 |
 |---|---|
 | R 检索 | hit@10 **1.00** / MRR **0.8494** |
@@ -16,15 +18,21 @@
 | C 跨语言 | **25/25** |
 | G 图检索 | **25/25**（v4 · 三连×2 双盲；演进 v1 0.48 → v2 0.76 → v3 0.96 → v4 1.00） |
 
+### 2) ES 压实满库 + GPU FP16 + SQLite Trigram 优化后实测（1,864,451 块 · `int8_hnsw` 13.31 GiB）
+- **分层评测 (`eval-stratified.py`)**：R `hit@1 0.56 / hit@10 0.88 / MRR 0.6420 (miss=3)`（同库 pre-compaction R 回放达 `0.76–0.80 hit@1 / 1.00 hit@10`）· M **25/25** · X **25/25** · C **25/25** · G **25/25**；X 层 Wilcoxon 配对（相对 `full-X-20261030-1118.json`）：`wins=6, reg=0, ties=19, p=0.015625 PASS`
+- **检索评测 (`eval-retrieval.py`)**：`gov` A `0.43/0.66/0.76/0.84 (MRR 0.566)`（`match_all` 重组后命中同题转载）、B **500/500 (1.000)**、C `abstain=20/20 + answer=10/10 (kw=1.0)`、D **10/10**；`rfc` A `hit@1=0.7857 / hit@3=1.0 / MRR 0.881`（14 题）、B **70/70**、C `20/20 + 15/15 (kw=0.8667)`
+- **Track2 全库倒排 (`chunks_fts5.db`)**：`1,864,451` 块 / `686,682` 文档 / `3,907` 源（7.4 GB）；`verify_miss` p50 **0.174 ms**（max 0.865 ms），`lookup` 暖 p50 **0.039 ms**；`:8793` `retrieval_cross_doc` `14/14 track2_verified`
+- **本体与 GPU 服务**：`ontology/build.py` 10k gov **20,380.9 chunks/s**；`:8792` FP16 (`bge-m3` + `bge-reranker-base`) `q1_cold 11.18 ms` / `mixed8 217.2/s` / `rerank10_cold 8.54 ms` / `rerank10_warm 1.31 ms`
+
 ## 检索性能（◈ 207k 块 + 导入风暴并发）
 - 端到端 p50：域内 **0.33s** / 混合域 **0.27s** / 拒答 **0.26s**（生产 MCP 全链路）
 
 ## 本体治理
 - 三层漏斗：strict 21,036 + loose 226,710 → 边 15,870 → **medium 5,269**（review_gate 分级入库）
 
-## GraphRAG 图谱增强（2026-10-28 实测）
-- 图谱：4 源 **2,013 边 / 1,865 实体**，0 坏行（manufacturing-loose 1,226 + finance-loose 555 + yitu-v2-loose 175 + finance-strict 57）
-- 接线：retrieval_cross_doc 内 GRAPH_BOOST——实体链接→1-hop 扩展→graph_ring；失败/零命中静默降级，永不炸链
+## GraphRAG 图谱增强（2026-10-28 基线 → 2026-12-16 7 源全量接入）
+- 图谱：7 源 **30,536 边 / 14,880 实体 / 3,963 文档标题**，0 坏行（含 `triples-governance.jsonl` 12.6k + `triples-doc2doc.jsonl` 15.9k + `triples-confirmed.jsonl` 59 + 4 个行业/图文基线源 2,013 边 / 1,865 实体）
+- 接线：retrieval_cross_doc 内 GRAPH_BOOST——Aho-Corasick 实体链接（<0.06ms）→1-hop 扩展→预索引 `doc_title -> chunk_ids`，在重排与拒答门控前注入候选；失败/零命中静默降级，永不炸链
 - 实测：融合意见 query rings 10→**12**（added=2，via=graph，score 0.698/cap 0.90）；insufficient 与 max_score=0.8982 与注入前逐位一致——**图谱永不影响拒答判定**
 - 可观测：响应新增 graph_rings_added / graph_err 字段；GRAPH_BOOST=off 一键关闭
 - 限制：graph 环 chunk_id 为本体 id，title 在 ES 命中时自动升级为 ES _id 可溯源；语料导入未满（207k/757k）时部分本体文档暂不可反查
@@ -36,11 +44,11 @@
 - 对照实验（73s 实跑）：X 层 **25/25 拒答零漂移**（图注入安全的生产级再证）；M 层 0/0/25 阴性+**门控正式 FAIL p=1.0**（不虚报）；max_score 漂移 5/25 归因活体导入 BM25 统计（同 query 3 连跑零漂移）
 
 ## 工程质量
-- **118/118** 测试（`make test`，2026-10-29 G v1.4.0 后复测全绿）· 136 py 静态扫描 0 错 · 密钥扫描 0 命中
+- **124/124** 核心测试（含查询层新增 3 条判据）· 70 py 静态扫描 0 错 · 密钥扫描 0 命中（`workbench/` 已证实零引用并从仓内移除归档，原 `/home/endmin/project-ict` 保持不动）
 - **四幕仪式 90 秒**全绿零 Traceback（`make ritual`）· 对抗三连 **3/3**（`make adv`）
 - 开源：Apache-2.0，PDF 通道已换 MIT（pdfplumber），fitz 清零
 
 ## 赛事
 - 报名 10-20 已完成 · 截止建议 11-30 · 华为 7,998 核时已用
 - 决赛展示 60 + 答辩 40 + 附加 10（附加第 1 项=制造业真实语料已打通）
-- PPT 13 页 · 《答辩当天流程》docs/答辩当天流程.md
+- Git 仓库 PPT **13 页**（含合规页）；比赛提交包 **12 页** · 《答辩当天流程》docs/答辩当天流程.md
