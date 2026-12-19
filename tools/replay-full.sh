@@ -2,7 +2,7 @@
 # replay-full.sh v2 — A1 满库复跑包（五层 R/M/X/C/G 一键全量）
 # 【红线】仅当主库导入完成后执行；未满库跑此脚本违反既定口径
 # 用法：bash tools/replay-full.sh   （预计 10-20 分钟）
-set -e
+set -eo pipefail
 cd "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TS=$(date +%Y%m%d-%H%M)
 
@@ -29,7 +29,6 @@ for L in "RMXCG":
             print(L, f'{v["passed"]}/{v["n"]}', v["pass_rate"])
 PY
 
-echo "=== A2 分数级正式 A/B（BASE=冻结 hybrid 基线）==="
-echo "  python3 tools/gate-wilcoxon.py --from-reports evidence/eval-stratified-20261027-hybrid.json evidence/full-M-$TS.json --layer M --action promote"
-echo "  python3 tools/gate-wilcoxon.py --from-reports evidence/eval-stratified-20261027-hybrid.json evidence/full-X-$TS.json --layer X --action promote"
+echo "=== A2 需要同版本冻结题和来源 ==="
+echo "  BASE_M=基线M报告 BASE_X=基线X报告 bash tools/a2-gate.sh $TS"
 echo "（G 层不计门控；key-numbers ◈ 快照随后刷新）"

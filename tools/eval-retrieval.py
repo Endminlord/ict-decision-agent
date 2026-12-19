@@ -6,7 +6,7 @@
 
 四组指标（全部可自动复跑，不需要人工标注）：
   A 标题命中率   —— 用文档标题做 query，看 top-k 能否找回该文档（Hit@1/3/5/10 + MRR）
-  B 出处可回查率 —— 检索返回的每个 chunk_id 能否回查原文（决策溯源的前提）
+  B ES 可回查率 —— 按 ID 校验 ES 存在与同文档正文一致性。跨库出处另跑 verify-retrieval.py
   C 拒答正确率   —— 领域内问题不应误拒，领域外问题应当拒答
   D 跨文档链质量 —— 真实问题的多跳链：层级跨度 / 日期跨度 / 落地环数
 
@@ -230,28 +230,35 @@ def eval_hit_rate(n: int, k: int = 10, seed: int = 42) -> dict:
 
 
 def eval_grounding(n: int, k: int = 5, seed: int = 42) -> dict:
-    """B 组：出处可回查率——检索返回的 chunk_id 能否回查原文。"""
+    """B 组只查 ES 自洽性。异常或空检索单列且判本轮无效。"""
     docs = sample_docs(n, seed)
-    checked = found = 0
+    checked = found = failed_queries = 0
     bad = []
     for d in docs:
         try:
             hits = core.knn(core.embed(d["title"]), INDEX, k)
         except Exception:
+            failed_queries += 1
             continue
+        if not hits:
+            failed_queries += 1
         for h in hits:
             cid = h["_id"]
             checked += 1
             try:
                 r = _es(f"/{INDEX}/_doc/{urllib.parse.quote(cid, safe='')}")
-                if r.get("found"):
+                src = r.get("_source") or {}
+                if (r.get("found") and r.get("_id") == cid and src.get("content")
+                        and all(src.get(k) == h["_source"].get(k) for k in ("content", "path_or_url"))):
                     found += 1
                 else:
                     bad.append(cid)
             except Exception:
                 bad.append(cid)
-    return {"checked": checked, "found": found,
-            "grounding_rate": round(found / checked, 4) if checked else 0.0,
+    valid = len(docs) == n and failed_queries == 0 and checked > 0
+    return {"checked": checked, "found": found, "scope": "es_only", "valid": valid,
+            "failed_queries": failed_queries, "sampled_queries": len(docs),
+            "grounding_rate": round(found / checked, 4) if valid else None,
             "unreachable": bad[:10]}
 
 
@@ -378,7 +385,7 @@ def main() -> int:
         print("   ", json.dumps({kk: vv for kk, vv in out["A_hit_rate"].items() if kk != "misses"},
                                 ensure_ascii=False), flush=True)
     if "B" not in skip:
-        print("[B] 出处可回查率…", flush=True)
+        print("[B] ES 原文自洽率（跨库另验）…", flush=True)
         out["B_grounding"] = eval_grounding(a.a, min(5, a.k), a.seed)
         print("   ", json.dumps({kk: vv for kk, vv in out["B_grounding"].items() if kk != "unreachable"},
                                 ensure_ascii=False), flush=True)
@@ -396,7 +403,7 @@ def main() -> int:
     if a.report:
         Path(a.report).write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
         print(f"\n报告已写入 {a.report}")
-    return 0
+    return 0 if out.get("B_grounding", {}).get("valid", True) else 2
 
 
 if __name__ == "__main__":

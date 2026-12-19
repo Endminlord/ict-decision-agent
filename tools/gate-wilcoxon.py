@@ -33,6 +33,8 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+import retrieval_baseline as baseline
+
 MIN_N = 15          # 宪法下限：配对样本量（冻结集规模），不可通过参数覆盖
 ALPHA = 0.05        # 单侧显著性水平（写死默认，可从严不可从宽）
 LAM = 1.5           # 不对称罚 λ≥1（SAGE：回归必须比同额进步更疼）
@@ -74,17 +76,49 @@ def _pairs_from_reports(base_path, cand_path, layer):
     key = {"R": "hit", "M": "pass", "X": "refused", "C": "hit"}.get(layer)
     if key is None:
         raise SystemExit("--layer 目前支持 R|M|X|C（逐题 0/1 判定行）")
+    cases = baseline.load_fixture()["layers"][layer]
+
     def rows_of(path):
-        d = json.load(open(path, encoding="utf-8"))
-        rows = (d.get(layer) or {}).get("rows")
-        if rows is None:
-            raise SystemExit("%s 缺 %s 层逐题 rows" % (path, layer))
-        return {r["q"]: (1.0 if r.get(key) else 0.0) for r in rows}
-    b, c = rows_of(base_path), rows_of(cand_path)
-    common = sorted(set(b) & set(c))
-    if len(common) < MIN_N:
-        raise SystemExit("两报告逐题键交集 %d < %d，冻结集不对齐（必须同 seed 同层）" % (len(common), MIN_N))
-    return [(q, b[q], c[q]) for q in common]
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
+        conf = d.get("config") or {}
+        result = d.get(layer) or {}
+        rows = result.get("rows") or []
+        expected = {r["id"]: r for r in cases}
+        sources = conf.get("sources") or {}
+        opts = conf.get("options") or {}
+        index = conf.get("rfc_index" if layer == "C" else "index")
+        primary = (sources.get("es") or {}).get(index) or {}
+        if (d.get("valid") is not True or d.get("invalid_reasons") or conf.get("entry") != "core"
+                or conf.get("fixture") != baseline.FIXTURE_SHA
+                or result.get("questions_sha256") != baseline.fingerprint(cases)
+                or not primary.get("uuid") or not primary.get("seq") or not primary.get("count")
+                or not sources.get("embed") or not opts or not conf.get("retrieval")
+                or (layer in "MX" and (not conf.get("chain") or not sources.get("reranker")
+                                        or not sources.get("graph")))
+                or len(rows) != len(expected) or result.get("n") != len(expected)):
+            raise SystemExit(f"{path} 缺完整冻结题、有效版本或运行配置，禁止配对")
+        scores = {}
+        for row in rows:
+            ident = row.get("id")
+            case = expected.get(ident)
+            if (not case or ident in scores or row.get("q") != baseline.question(case)
+                    or row.get("case_sha256") != baseline.fingerprint(case)
+                    or not isinstance(row.get(key), bool) or row.get("error") or row.get("issues")):
+                raise SystemExit(f"{path} 有重复、缺失、失败或不一致的题 {ident}")
+            if layer in "MX":
+                trace = row.get("execution") or {}
+                if trace.get("status") != "ok" or trace.get("options") != opts or trace.get("issues"):
+                    raise SystemExit(f"{path} 的实际运行方式与配置不符 {ident}")
+            scores[ident] = float(row[key])
+        return scores, (conf.get("entry"), opts, conf["retrieval"], conf.get("chain"),
+                        primary, sources["embed"], sources.get("reranker"),
+                        sources.get("graph") if layer in "MX" else None)
+
+    b, before = rows_of(base_path)
+    c, after = rows_of(cand_path)
+    if before != after or set(b) != set(c) or len(b) < MIN_N:
+        raise SystemExit("两报告版本、开关或完整题集不一致，禁止只取交集")
+    return [(q, b[q], c[q]) for q in sorted(b)]
 
 
 def wilcoxon_one_sided(diffs, action):
@@ -224,8 +258,18 @@ def _selftest():
     assert r["decision"] == "FAIL" and r["regressions"] == 1, r
     # G：from-reports M 层适配器（20→24 通过：wins=4 n_d=4 → p=1/16>0.05 → FAIL，检验力如实）
     with tempfile.TemporaryDirectory() as td:
-        mk_rep = lambda p, vals: Path(p).write_text(json.dumps(
-            {"M": {"rows": [{"q": "q%d" % i, "pass": v} for i, v in enumerate(vals)]}}), encoding="utf-8")
+        def mk_rep(p, vals):
+            cases = baseline.load_fixture()["layers"]["M"]
+            opts = {"graph": True, "rerank": True}
+            cfg = {"fixture": baseline.FIXTURE_SHA, "entry": "core", "options": opts,
+                   "index": "test", "chain": "test", "retrieval": "test",
+                   "sources": {"embed": "test", "graph": "test", "reranker": "test",
+                               "es": {"test": {"uuid": "t", "seq": {"0": 1}, "count": 1}}}}
+            layer = {"n": len(cases), "rows": [
+                {"q": case["q"], "pass": val, "execution": {"status": "ok", "options": opts}}
+                for case, val in zip(cases, vals)]}
+            baseline.stamp_rows(layer, cases, "M")
+            p.write_text(json.dumps({"valid": True, "config": cfg, "M": layer}), encoding="utf-8")
         pa, pb = Path(td) / "b.json", Path(td) / "c.json"
         mk_rep(pa, [True] * 20 + [False] * 5)
         mk_rep(pb, [True] * 24 + [False] * 1)

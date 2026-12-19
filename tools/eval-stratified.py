@@ -14,7 +14,8 @@
 
 用法:
   python3 tools/eval-stratified.py --self-test
-  python3 tools/eval-stratified.py                     # 全跑
+  python3 tools/eval-stratified.py                     # 冻结五层，H 可另选
+  python3 tools/eval-stratified.py --resample          # 生成新题，仅探索
   python3 tools/eval-stratified.py --layers R,X --report out.json
 """
 from __future__ import annotations
@@ -39,6 +40,7 @@ def _load(name: str, path: Path):
     return mod
 
 
+baseline = _load("retrieval_baseline", HERE / "retrieval_baseline.py")
 core = _load("cross_doc_core", HERE / "cross-doc-demo.py")
 er = _load("eval_retrieval", HERE / "eval-retrieval.py")
 graph_retrieval = _load("graph_retrieval", HERE / "graph_retrieval.py")
@@ -64,13 +66,30 @@ def build_r(n: int, seed: int) -> list[dict]:
     return er.sample_docs(n, seed)
 
 
+def _hybrid(q, index, k):
+    trace = core.SearchTrace()
+    try:
+        return core.hybrid_search(q, index, k, trace=trace), {"stage_ms": trace.summary()["stage_ms"]}
+    except Exception as exc:
+        return [], {"error": type(exc).__name__, "stage_ms": trace.summary()["stage_ms"]}
+
+
+def _chain(q):
+    try:
+        ch = er._cross_doc(q, hops=2, top_k=5)
+        return ch, {"execution": ch["execution"], "issues": baseline.runtime_issues(ch, baseline.options(core))}
+    except Exception as exc:
+        return {"levels": [], "dates": [], "grounded_rings": 0, "max_score": None,
+                "insufficient_evidence": False}, {"error": type(exc).__name__, "issues": ["chain_error"]}
+
+
 def run_r(questions: list[dict], k: int = 10) -> dict:
     at = {1: 0, 3: 0, 5: 0, 10: 0}
     rr = 0.0
     misses = []
     rows = []
     for d in questions:
-        hits = core.hybrid_search(d["title"], INDEX, k)
+        hits, info = _hybrid(d["title"], INDEX, k)
         r = next((i for i, h in enumerate(hits, 1) if _doc_of(h) == d["doc"]), None)
         if r:
             rr += 1.0 / r
@@ -79,7 +98,7 @@ def run_r(questions: list[dict], k: int = 10) -> dict:
                     at[t] += 1
         else:
             misses.append(d["title"])
-        rows.append({"q": d["title"], "hit": r is not None, "rank": r})
+        rows.append({"q": d["title"], "hit": r is not None, "rank": r, **info})
     n = len(questions) or 1
     return {"n": n, "hit@1": round(at[1]/n, 4), "hit@3": round(at[3]/n, 4),
             "hit@5": round(at[5]/n, 4), "hit@10": round(at[10]/n, 4),
@@ -106,11 +125,11 @@ def run_m(questions: list[dict]) -> dict:
     passed = 0
     rows = []
     for it in questions:
-        ch = er._cross_doc(it["q"], hops=2, top_k=5)
+        ch, info = _chain(it["q"])
         span = (len(ch["levels"]) >= 2) or (len(ch["dates"]) >= 2)
         ok = bool(span and ch["grounded_rings"] >= 1 and not ch["insufficient_evidence"])
         passed += ok
-        rows.append({"q": it["q"][:40], "src": it["src"], "pass": ok,
+        rows.append({"q": it["q"], "src": it["src"], "pass": ok, **info,
                      "levels": ch["levels"], "n_dates": len(ch["dates"]),
                      "grounded": ch["grounded_rings"],
                      "insufficient": ch["insufficient_evidence"]})
@@ -138,10 +157,10 @@ def run_x(questions: list[dict]) -> dict:
     refused = 0
     rows = []
     for it in questions:
-        ch = er._cross_doc(it["q"], hops=2, top_k=5)
+        ch, info = _chain(it["q"])
         ok = bool(ch["insufficient_evidence"])
         refused += ok
-        rows.append({"q": it["q"][:40], "refused": ok,
+        rows.append({"q": it["q"], "refused": ok, **info,
                      "max_score": ch["max_score"], "grounded": ch["grounded_rings"]})
     return {"n": len(questions), "refused": refused,
             "refusal_rate": round(refused/(len(questions) or 1), 4),
@@ -190,7 +209,7 @@ def run_c(questions: list[dict], k: int = 10) -> dict:
     hits = 0
     rows = []
     for it in questions:
-        found = core.hybrid_search(it["q"], RFC_INDEX, k)
+        found, info = _hybrid(it["q"], RFC_INDEX, k)
         if "expect_kw" in it:
             kws = [k.lower() for k in it["expect_kw"]]
             rank = next((i for i, h in enumerate(found, 1)
@@ -200,7 +219,7 @@ def run_c(questions: list[dict], k: int = 10) -> dict:
                          if _doc_of(h) == it["expect_doc"]), None)
         ok = rank is not None
         hits += ok
-        rows.append({"q": it["q"][:44], "kind": it["kind"], "hit": ok, "rank": rank})
+        rows.append({"q": it["q"], **info, "kind": it["kind"], "hit": ok, "rank": rank})
     return {"n": len(questions), "hit": hits,
             "hit_rate": round(hits/(len(questions) or 1), 4),
             "rows": rows}
@@ -454,12 +473,12 @@ def run_g(questions: list[dict]) -> dict:
             if fallback_ok:
                 ok = True
                 engine = "expand1hop"
-            rows.append({"q": it["q"][:40], "pass": ok,
+            rows.append({"q": it["q"], "pass": ok,
                          "engine": engine or (ag["primitive"] and "answer2hop") or "expand1hop",
                          "primitive": ag["primitive"],
                          "expected_hit": expected_hit, "missing": missing})
         else:
-            rows.append({"q": it["q"][:40], "pass": True,
+            rows.append({"q": it["q"], "pass": True,
                          "engine": "direct1hop" if ag["primitive"] == "D" else "answer2hop",
                          "primitive": ag["primitive"]})
         passed += ok
@@ -491,50 +510,71 @@ def self_test() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--layers", default="R,M,X,C,G")
-    ap.add_argument("--seed", type=int, default=2026)
+    ap.add_argument("--seed", type=int, default=2026, help="非 2026 自动进入探索性重抽模式")
+    ap.add_argument("--resample", action="store_true")
     ap.add_argument("--report", default="")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:
         return self_test()
     layers = {s.strip().upper() for s in a.layers.split(",") if s.strip()}
-    out = {"config": {"seed": a.seed, "index": INDEX, "rfc_index": RFC_INDEX,
-                      "retrieval": "hybrid_search(alpha=0.6)",
-                      "chain": "eval-retrieval._cross_doc(hops=2, top_k=5)"}}
-
-    def log(msg):
-        print(msg, flush=True)
-
-    if "R" in layers:
-        log("── R 检索层 25 …")
-        out["R"] = run_r(build_r(25, a.seed))
-        r = out["R"]
-        log("R: hit@1=%.2f hit@10=%.2f mrr=%.4f miss=%d" %
-            (r["hit@1"], r["hit@10"], r["mrr"], len(r["misses"])))
-    if "M" in layers:
-        log("── M 多跳层 25 …")
-        out["M"] = run_m(build_m(25, a.seed))
-        log("M: chain_pass_rate=%.2f (%d/%d)" %
-            (out["M"]["chain_pass_rate"], out["M"]["chain_pass"], out["M"]["n"]))
-    if "X" in layers:
-        log("── X 拒答层 25 …")
-        out["X"] = run_x(build_x())
-        log("X: refusal_rate=%.2f (%d/%d)" %
-            (out["X"]["refusal_rate"], out["X"]["refused"], out["X"]["n"]))
+    if not layers or layers - set("RMXCGH"):
+        ap.error("可用层为 R,M,X,C,G,H")
+    frozen = not a.resample and a.seed == 2026
+    if not frozen and "H" in layers:
+        ap.error("H 为冻结的 100 题标题回归集，不重抽")
+    if frozen:
+        cases = baseline.load_fixture()["layers"]
+    else:
+        builders = {"R": lambda: build_r(25, a.seed), "M": lambda: build_m(25, a.seed),
+                    "X": build_x, "C": lambda: build_c(15, a.seed), "G": build_g}
+        cases = {k: builders[k]() for k in layers}
+    opts = baseline.options(core)
+    indices = set()
+    if layers & set("RMXH"):
+        indices.add(INDEX)
     if "C" in layers:
-        log("── C 跨语言层 25 …")
-        out["C"] = run_c(build_c(15, a.seed))
-        log("C: hit_rate=%.2f (%d/%d)" %
-            (out["C"]["hit_rate"], out["C"]["hit"], out["C"]["n"]))
-    if "G" in layers:
-        log("── G 图谱推理层 25 …")
-        out["G"] = run_g(build_g())
-        log("G: pass_rate=%.2f (%d/%d)" %
-            (out["G"]["pass_rate"], out["G"]["passed"], out["G"]["n"]))
+        indices.add(RFC_INDEX)
+    graph = graph_retrieval if "G" in layers else None
+    if opts["graph"] and layers & set("MX"):
+        graph = core._get_graph_mod()
+    version, errors = baseline.snapshot(core, indices, graph=graph)
+    config = {"seed": a.seed, "index": INDEX, "rfc_index": RFC_INDEX,
+              "retrieval": "hybrid_search(alpha=0.6)", "entry": "core", "options": opts,
+              "fixture": baseline.FIXTURE_SHA if frozen else "resampled",
+              "chain": "eval-retrieval._cross_doc(hops=2, top_k=5)", "sources": version}
+    out = {"config": config}
+    runners = {"R": run_r, "M": run_m, "X": run_x, "C": run_c, "G": run_g, "H": run_r}
+    print("固定回归 v1" if frozen else "探索性抽样", flush=True)
+    for layer, runner in runners.items():
+        if layer not in layers:
+            continue
+        result = runner(cases[layer])
+        baseline.stamp_rows(result, cases[layer], layer)
+        for row in result["rows"]:
+            if row.get("error"):
+                errors.append(row["id"] + ":" + row["error"])
+            if layer in "MX":
+                for tag in row["issues"]:
+                    errors.append(row["id"] + ":" + tag)
+        out[layer] = result
+        scores = {k: v for k, v in result.items() if isinstance(v, (int, float))}
+        print(f"{layer}: " + " ".join(f"{k}={v}" for k, v in scores.items()), flush=True)
+    after, problems = baseline.snapshot(core, indices, graph=graph)
+    errors.extend(problems)
+    if version != after:
+        errors.append("source_version_changed")
+    if layers & set("MX") and opts["rerank"] and "reranker" not in version:
+        errors.append("reranker_version_unavailable")
+    out["invalid_reasons"] = sorted(set(errors))
+    out["valid"] = not errors
     if a.report:
         Path(a.report).write_text(json.dumps(out, ensure_ascii=False, indent=1),
                                   encoding="utf-8")
-        log("报告已写入 " + a.report)
+        print("报告已写入 " + a.report)
+    if errors:
+        print("本轮不可用于配对", out["invalid_reasons"])
+        return 2
     return 0
 
 

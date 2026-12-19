@@ -300,20 +300,36 @@ def retrieval_cross_doc(query: str, hops: int = 2, top_k: int = 5) -> dict:
     在 Hop-1 未达共形阈值 τ=0.8505 与词面/精排门控时直接短路拒答（insufficient_evidence=true），不编造答案。
     query 为自然语言问题；hops 1-3；top_k 1-10。"""
     t0 = time.perf_counter()
-    verifier = _get_verifier()
-    res = core.cross_doc_search(
-        query=query,
-        hops=hops,
-        top_k=top_k,
-        index=core.DEFAULT_INDEX,
-        excerpt_len=200,
-        enrich_ring_fn=(lambda r: _enrich_graph_ring_content(r, verifier)) if verifier is not None else None,
-    )
+    trace = core.SearchTrace()
+    verifier = trace.call("track2_init", _get_verifier)
+    if verifier is None:
+        trace.issue("track2_unavailable")
+    elif verifier.backend != "sqlite":
+        trace.issue("track2_subset")
+    try:
+        res = core.cross_doc_search(
+            query=query, hops=hops, top_k=top_k, index=core.DEFAULT_INDEX,
+            excerpt_len=200, trace=trace,
+            enrich_ring_fn=(lambda r: _enrich_graph_ring_content(r, verifier)) if verifier else None,
+        )
+    except Exception as exc:
+        # 不把服务故障算作正常拒答，也不把上游请求或配置回显给模型。
+        trace.issue((trace.failed_stage or "retrieval") + "_error")
+        return {
+            "query": query, "insufficient_evidence": True, "insufficient": True,
+            "error": type(exc).__name__, "execution": trace.summary(error=True),
+            "note": "检索服务异常，暂不能判断证据是否充分，请稍后重试。",
+            "rings": [], "levels": [], "dates": [], "date_range": [],
+            "rerank_active": False, "grounded_rings": 0, "track2_verified_rings": 0,
+            "elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
+        }
     rings = res.get("rings") or []
     # 拒答短路时仅附带元数据，不做冗余全量校验；通过门控后对全部返回环执行 <1ms Track2 溯源核验
     if not res.get("insufficient_evidence"):
         for r in rings:
-            _verify_ring_with_track2(r, verifier)
+            trace.call("track2", _verify_ring_with_track2, r, verifier)
+            if r["quote_verification"].get("error"):
+                trace.issue("verification_error")
     else:
         for r in rings:
             r.setdefault("quote_verification", {"available": verifier is not None, "skipped": "abstained"})
@@ -323,6 +339,7 @@ def retrieval_cross_doc(query: str, hops: int = 2, top_k: int = 5) -> dict:
         if isinstance(r.get("quote_verification"), dict) and r["quote_verification"].get("verified")
     )
     res["track2_verified_rings"] = verified_count
+    res["execution"] = trace.summary()
     res["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
     return res
 
@@ -447,6 +464,12 @@ def retrieval_corpus_stats(include_services: bool = True) -> dict:
             out["indexed_docs"] = None
             out["es_error"] = repr(exc)[:120]
 
+        if os.environ.get("GRAPH_BOOST", "on").lower() != "off":
+            try:
+                store = core._get_graph_mod()._get_store()
+                out["graph"] = {"ok": store.get("ok", False), **store.get("stats", {})}
+            except Exception:
+                out["graph"] = {"ok": False}
         embed_health_url = core.EMBED.rsplit("/v1/", 1)[0] + "/health"
         try:
             h = _as_dict(core.http_get_json(embed_health_url, timeout=2.0))
@@ -455,6 +478,7 @@ def retrieval_corpus_stats(include_services: bool = True) -> dict:
                 "status": h.get("status"),
                 "model": h.get("model"),
                 "dim": h.get("dim"),
+                "precision": h.get("precision"),
                 "rerank": bool(rerank_info or h.get("rerank")),
             }
             if isinstance(rerank_info, dict):

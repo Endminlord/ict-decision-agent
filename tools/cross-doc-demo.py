@@ -26,6 +26,7 @@ import os
 import re
 import sys
 import threading
+import time
 import unicodedata
 import urllib.parse
 import urllib.request
@@ -198,16 +199,53 @@ def _zn(vals):
     return [(v - mu) / sd for v in vals]
 
 
-def hybrid_search(query, index, k=10, alpha=0.6, n_cand=None):
+class SearchTrace:
+    """一请求一个实例。阶段累计多跳耗时，禁用、短路和降级各自记录。"""
+
+    def __init__(self):
+        self.stage_ms = {}
+        self.options = {}
+        self.issues = []
+        self.rerank = []
+        self.failed_stage = None
+
+    def call(self, stage, fn, *args, **kwargs):
+        start = time.perf_counter()
+        try:
+            return fn(*args, **kwargs)
+        except Exception:
+            self.failed_stage = stage
+            raise
+        finally:
+            elapsed = (time.perf_counter() - start) * 1000
+            self.stage_ms[stage] = self.stage_ms.get(stage, 0) + elapsed
+
+    def issue(self, tag):
+        if tag not in self.issues:
+            self.issues.append(tag)
+
+    def summary(self, *, error=False):
+        return {
+            "status": "error" if error else ("degraded" if self.issues else "ok"),
+            "options": self.options, "issues": list(self.issues),
+            "rerank_batches": list(self.rerank),
+            "stage_ms": {k: round(v, 3) for k, v in self.stage_ms.items()},
+        }
+
+
+def hybrid_search(query, index, k=10, alpha=0.6, n_cand=None, *, trace=None):
     """混合检索：稠密 kNN + BM25 词面，每查询 z 归一化后加权融合（alpha=0.6 稠密为主）。"""
     cand = max(30, int(k) * 6) if n_cand is None else int(n_cand)
-    dense = knn(embed(query), index, cand)
+    trace = trace or SearchTrace()
+    vec = trace.call("embed", embed, query)
+    dense = trace.call("knn", knn, vec, index, cand)
     body = {
         "size": cand,
         "query": {"multi_match": {"query": query, "fields": ["title^3", "content"]}},
         "_source": ["title", "content", "date", "process_source", "path_or_url", "source_type"],
     }
-    lex = http_post_json(f"{ES}/{index}/_search", body, headers=_es_headers(), timeout=60.0)["hits"]["hits"]
+    lex = trace.call("bm25", http_post_json, f"{ES}/{index}/_search", body,
+                     headers=_es_headers(), timeout=60.0)["hits"]["hits"]
 
     def _doc(h):
         return h["_source"].get("path_or_url") or h["_id"]
@@ -869,6 +907,7 @@ def cross_doc_search(
     use_rerank: Optional[bool] = None,
     excerpt_len: int = 200,
     enrich_ring_fn=None,
+    trace=None,
 ) -> dict:
     """统一跨文档检索链：Hop-1 检索 -> GraphRAG 注入 -> Rerank 精排 -> 严格短路门控 -> Hop 2+。"""
     hops = max(1, min(int(hops), 3))
@@ -876,8 +915,67 @@ def cross_doc_search(
     graph_on = (os.environ.get("GRAPH_BOOST", "on").lower() != "off") if use_graph is None else use_graph
     rerank_on = (os.environ.get("RERANK", "on").lower() != "off") if use_rerank is None else use_rerank
 
+    trace = trace or SearchTrace()
+    trace.options = dict(index=index, hops=hops, top_k=top_k, hybrid=use_hybrid,
+                         graph=graph_on, rerank=rerank_on, base_min=base_min)
+
+    def retrieve(q):
+        if use_hybrid:
+            return hybrid_search(q, index, top_k, trace=trace)
+        return trace.call("knn", knn, trace.call("embed", embed, q), index, top_k)
+
+    def graph_candidates(existing, titles=None):
+        gr = _get_graph_mod()
+        store = gr._get_store() if gr else None
+        if not store or not store.get("ok"):
+            trace.issue("graph_unavailable")
+            return []
+        stats = store["stats"]
+        if stats["sources_loaded"] != len(gr.DEFAULT_SOURCES) or stats["bad_lines"]:
+            trace.issue("graph_incomplete")
+        added = gr.augment_rings(query, existing, graph_store=store, seed_titles=titles)[len(existing):]
+        for r in added:
+            if enrich_ring_fn is not None:
+                try:
+                    enrich_ring_fn(r)
+                except Exception:
+                    trace.issue("graph_enrichment_failed")
+            txt = f"{r.get('title') or ''} {r.get('content') or r.get('evidence') or r.get('excerpt') or ''}"
+            r["lex_cov"] = idf_lexical_coverage(query, txt, index=index)
+            r["grounded"] = keyword_grounded(query, txt, index=index)
+            r["cross_lingual"] = is_cross_lingual(query, txt)
+            if not r.get("content") and r.get("evidence"):
+                r["content"] = r["evidence"]
+                r["content_chars"] = len(r["evidence"])
+        return added
+
+    def add_graph(existing, titles=None):
+        nonlocal graph_err
+        if not graph_on:
+            return []
+        try:
+            return trace.call("graph", graph_candidates, existing, titles)
+        except Exception as exc:
+            graph_err = type(exc).__name__
+            trace.issue("graph_error")
+            return []
+
+    def rerank(batch):
+        if not rerank_on or not batch:
+            return batch
+        try:
+            rr = _get_rerank_mod()
+            ranked, active = trace.call("rerank", rr.score_rings, batch, query) if rr else (batch, False)
+        except Exception:
+            ranked, active = batch, False
+        trace.rerank.append(active)
+        if not active:
+            trace.issue("rerank_unavailable")
+        return ranked
+
     if is_exclusion_query(query):
         return {
+            "execution": trace.summary(),
             "query": query,
             "insufficient_evidence": True,
             "insufficient": True,
@@ -896,7 +994,7 @@ def cross_doc_search(
         }
 
     # ── Hop 1 ───────────────────────────────────────────────────────────────
-    hits1 = hybrid_search(query, index, top_k) if use_hybrid else knn(embed(query), index, top_k)
+    hits1 = retrieve(query)
     hop1_rings: list[dict] = []
     seen: set[str] = set()
     ents1: dict[str, int] = {}
@@ -914,46 +1012,15 @@ def cross_doc_search(
     hop1_max_score = max((r["score"] for r in hop1_rings), default=0.0)
 
     # ── GraphRAG 候选注入（精排与门控之前，基于 query 实体链接）────────────────
-    graph_added = 0
     graph_err = None
-    rings = list(hop1_rings)
-    if graph_on:
-        try:
-            gr = _get_graph_mod()
-            if gr is not None:
-                n0 = len(rings)
-                rings = gr.augment_rings(query, rings)
-                for r in rings[n0:]:
-                    if enrich_ring_fn is not None:
-                        try:
-                            enrich_ring_fn(r)
-                        except Exception:
-                            pass
-                    txt = f"{r.get('title') or ''} {r.get('content') or r.get('evidence') or r.get('excerpt') or ''}"
-                    r["lex_cov"] = idf_lexical_coverage(query, txt, index=index)
-                    r["grounded"] = keyword_grounded(query, txt, index=index)
-                    r["cross_lingual"] = is_cross_lingual(query, txt)
-                    if not r.get("content") and r.get("evidence"):
-                        r["content"] = r["evidence"]
-                        r["content_chars"] = len(r["evidence"])
-                graph_added = max(0, len(rings) - n0)
-        except Exception as exc:
-            graph_err = repr(exc)[:150]
-
-    # ── Cross-Encoder 精排（门控之前执行，不虚高原始 score）─────────────────────
-    rerank_active = False
-    if rerank_on and rings:
-        try:
-            rr = _get_rerank_mod()
-            if rr is not None:
-                rings, rerank_active = rr.score_rings(rings, query)
-        except Exception:
-            rerank_active = False
+    extra = add_graph(hop1_rings)
+    graph_added = len(extra)
+    rings = rerank(hop1_rings + extra)
 
     # ── Hop-1 严格短路门控（图谱环仅作辅助佐证，主判据仍在 Hop-1 稠密+词面+精排）──
     hop1_eval_rings = [r for r in rings if r.get("via") != "graph"] or rings
-    insufficient = evidence_insufficient(
-        query,
+    insufficient = trace.call(
+        "gate", evidence_insufficient, query,
         hop1_eval_rings,
         hop1_max_score,
         base_min=base_min,
@@ -967,7 +1034,7 @@ def cross_doc_search(
         for h in range(2, hops + 1):
             if not q:
                 break
-            hits_h = hybrid_search(q, index, top_k) if use_hybrid else knn(embed(q), index, top_k)
+            hits_h = retrieve(q)
             ents_h: dict[str, int] = {}
             for hit in hits_h:
                 cid = hit["_id"]
@@ -979,41 +1046,12 @@ def cross_doc_search(
                     ents_h[k_doc] = ents_h.get(k_doc, 0) + v_cnt
                 hop2_rings.append(ring)
             q = _next_hop_query(ents_h, query)
-        # 基于 Hop-1 命中文档标题做补充图谱扩展
         if graph_on:
-            try:
-                gr = _get_graph_mod()
-                if gr is not None:
-                    seed_titles = [r.get("title") for r in hop1_rings if r.get("title")][:3]
-                    n_pre = len(rings) + len(hop2_rings)
-                    combined = gr.augment_rings(query, rings + hop2_rings, seed_titles=seed_titles)
-                    extra_g = combined[n_pre:]
-                    for r in extra_g:
-                        if enrich_ring_fn is not None:
-                            try:
-                                enrich_ring_fn(r)
-                            except Exception:
-                                pass
-                        txt = f"{r.get('title') or ''} {r.get('content') or r.get('evidence') or r.get('excerpt') or ''}"
-                        r["lex_cov"] = idf_lexical_coverage(query, txt, index=index)
-                        r["grounded"] = keyword_grounded(query, txt, index=index)
-                        r["cross_lingual"] = is_cross_lingual(query, txt)
-                        if not r.get("content") and r.get("evidence"):
-                            r["content"] = r["evidence"]
-                            r["content_chars"] = len(r["evidence"])
-                    graph_added += len(extra_g)
-                    hop2_rings.extend(extra_g)
-            except Exception as exc:
-                graph_err = graph_err or repr(exc)[:150]
-        if rerank_on and hop2_rings:
-            try:
-                rr = _get_rerank_mod()
-                if rr is not None:
-                    hop2_rings, r2_ok = rr.score_rings(hop2_rings, query)
-                    rerank_active = rerank_active or r2_ok
-            except Exception:
-                pass
-        rings.extend(hop2_rings)
+            seed_titles = [r["title"] for r in hop1_rings if r.get("title")][:3]
+            extra = add_graph(rings + hop2_rings, seed_titles)
+            graph_added += len(extra)
+            hop2_rings.extend(extra)
+        rings.extend(rerank(hop2_rings))
 
     grounded = [r for r in rings if r.get("grounded")]
     levels = sorted({r["level"] for r in rings if r.get("level")})
@@ -1029,7 +1067,8 @@ def cross_doc_search(
         "grounded_rings": len(grounded),
         "graph_rings_added": graph_added,
         "graph_err": graph_err,
-        "rerank_active": rerank_active,
+        "rerank_active": any(trace.rerank),
+        "execution": trace.summary(),
         "levels": levels,
         "date_range": [dates[0], dates[-1]] if dates else [],
         "dates": dates,

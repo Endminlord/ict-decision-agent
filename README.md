@@ -146,10 +146,10 @@ ict-material-20261010/
 ├── multidomain/                         ← 8 个合成领域语料（医疗/软件/金融/法律/制造/环保/教育/能源）
 ├── rfc-corpus/                          ← RFC 英文真实语料（1,739 块 / 14 篇，跨语言验证）
 ├── 250-ict-manufacturing-corpus.md     ← 先进制造真实语料打通记录（22 篇 / 178 块 / strict 30 / loose 1,226）
-└── MANIFEST.sha256                      ← 全包校验（370 个文件，`wc -l MANIFEST.sha256`）
+└── MANIFEST.sha256                      ← 全包校验（374 个文件，`wc -l MANIFEST.sha256`）
 ```
 
-**清单口径（`wc -l MANIFEST.sha256` = 370，与 `find . -type f` 的数目不相等，差额是什么）**：`MANIFEST.sha256` 只覆盖**交付物**，
+**清单口径（`wc -l MANIFEST.sha256` = 374，与 `find . -type f` 的数目不相等，差额是什么）**：`MANIFEST.sha256` 只覆盖**交付物**，
 刻意排除备份/缓存/虚拟环境 —— `.venv/**`、`__pycache__/*.pyc`、`*.bak*`、`*.pre-crosslingual`、
 `track2-mcp/dist/**`、`evidence/*.log`（与仓库 `.gitignore` 的 `*.log` 一致，日志是证据原文但不随包）、`MANIFEST.sha256` 自身。要看全部文件用
 `find . -type f | wc -l`；要看「哪些没被校验」用
@@ -209,11 +209,16 @@ cd ict-material-20261010
 # 一键验收（约 15 秒）：MANIFEST + 判据自测 + ES 块数 + MCP 五层 124 条 + 4 条演示 + 双侧评测
 bash tools/verify-all.sh              # --fast 跳过评测
 
+# 固定题回归。五层共 125 题，加 H 后共 225 题。--resample 仅用于探索。
+python3 tools/eval-stratified.py --layers R,M,X,C,G,H --report /tmp/ict-core.json
+# 使用部署检索服务的 FastMCP Python。--in-process 可在替换服务前验候选。
+python3 tools/verify-retrieval.py --report /tmp/ict-mcp.json
+
 # 答辩现场一键启动：预检 → 必要时拉起 Nexent → 开浏览器 → 打印演示问题
 bash tools/demo-launch.sh             # --check 只检查不动手
 
 # 全包完整性
-sha256sum -c MANIFEST.sha256          # 预期 370 个 OK（清单只覆盖交付物；排除项见 §3 末尾「清单口径」）
+sha256sum -c MANIFEST.sha256          # 预期 374 个 OK（清单只覆盖交付物；排除项见 §3 末尾「清单口径」）
 
 # 契约一致性（5 通过 / 0 失败）+ 负对照自测（6/6）
 python3 tools/check-contract-doc.py --self-test

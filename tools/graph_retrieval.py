@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -305,11 +306,12 @@ def load_edges(sources=None):
     seen_cids_per_title: dict[str, set[str]] = {}
     n_ok = n_bad = 0
     files = _resolve_sources(sources)
-    loaded_files: list[str] = []
+    source_sha256 = {}
     for f in files:
-        loaded_files.append(str(f))
-        with f.open("r", encoding="utf-8") as fh:
+        digest = hashlib.sha256()
+        with f.open("r", encoding="utf-8", newline="") as fh:
             for ln in fh:
+                digest.update(ln.encode("utf-8"))
                 ln = ln.strip()
                 if not ln:
                     continue
@@ -357,13 +359,15 @@ def load_edges(sources=None):
                     n_ok += 1
                 except (KeyError, ValueError, TypeError):
                     n_bad += 1
+        source_sha256[f.name] = digest.hexdigest()
     doc_titles = set(title_to_chunks.keys()) | set(_DOC_TITLES)
     stats = {
         "edges": n_ok,
         "bad_lines": n_bad,
         "entities": len(set(edges_by_subj) | set(edges_by_obj)),
         "doc_titles": len(title_to_chunks),
-        "sources_loaded": len(loaded_files),
+        "sources_loaded": len(files),
+        "source_sha256": source_sha256,
         "_title_to_chunks": title_to_chunks,
         "_doc_titles": doc_titles,
     }

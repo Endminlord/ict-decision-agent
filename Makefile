@@ -2,6 +2,7 @@
 .PHONY: test eval retrieval ritual adv full all
 
 test:
+	@python3 -m unittest discover -s mcp/tests -p "test_retrieval*.py"
 	@cd track2-mcp && for t in tests/test_*.py; do echo "== $$t"; python3 $$t || exit 1; done
 
 eval:
