@@ -38,7 +38,7 @@ python3 -m unittest discover -s mcp/tests -p 'test_retrieval_baseline.py'
 | 问题 | 本轮记录 |
 | --- | --- |
 | 政务资料有多少？ | 757,810 条原始记录，去重并剔除无效日期后保留 **692,698 条**，切成 **1,864,451 个文本块**。这是源文件计数。 |
-| 制造业样本能回查到哪里？ | 489 份有正文的中国政府网资料，切成 2,109 块。复核到可逐字定位的 1,194 处原文区段，分布在 295 篇文件中。 |
+| 制造业样本能回查到哪里？ | 归档保存 489 份非空正文，共切成 2,109 块。复核到可逐字定位的 1,194 处原文区段，分布在 295 篇文件中。 |
 | 构图能复现吗？ | 用相同顺序重新构图，487 个公开标题的回放输出全部一致；改按文档编号和位置排序，172 个标题返回了不同的引用块集合。因此重建要保留输入顺序。 |
 | 为什么保留原检索方案？ | 在同一批 60 道题上，基线和候选方案各跑两轮，240 次请求全部返回。基线两轮的检索往返 p95 为 163、178 毫秒，候选为 222、253 毫秒。这里测的是检索工具，未计入模型生成答案的时间。 |
 
@@ -48,12 +48,12 @@ python3 -m unittest discover -s mcp/tests -p 'test_retrieval_baseline.py'
 
 [逐项复验说明](docs/december-validation.md)列出样本、日期和测试方法。这里的 12 月结果以离线复验和检索回放为主；Nexent 当前版本的完整在线问答和独立盲评仍待验收。
 
-## 继续阅读
+## 从哪里继续
 
-- **选对材料：** [当前源码、12 月冻结附件与历史稿](docs/public-version-map.md) · [答辩常见问题](docs/defense-qa.md) · [最新修订记录](docs/december-revision.md)
-- **了解设计：** [系统架构](docs/architecture.md) · [开发设计文档](01-开发设计文档.md) · [Nexent 平台设计说明](02-Nexent平台智能体设计说明.md)
-- **下载公开复验附件：** [可运行示例、知识库和 MCP/Skill](release/december/README.md)
-- **查看实现：** [MCP 工具](mcp/) · [Skill 工作流](skills/) · [行业词表和图谱构建](ontology/) · [检索回归用例](mcp/tests/test_retrieval_baseline.py)
-- **回看历史资料：** [早期分层检索实验](245-ict-retrieval-eval.md) · [行业词表迁移实验](240-ict-migration-mig002.md) · [平台演示记录](evidence/)。这些材料保留当时的数据、配置与结果。
+1. **看系统怎样作答：** [系统架构](docs/architecture.md) · [答辩常见问题](docs/defense-qa.md)。
+2. **查 Nexent 配置：** [Nexent 平台设计说明](02-Nexent平台智能体设计说明.md) · [开发设计文档](01-开发设计文档.md)。
+3. **自己跑一遍：** [离线运行与复核](docs/reproduce.md) · [12 月冻结附件](release/december/README.md) · [12 月实测记录](docs/december-validation.md)。
+
+当前代码、发布配置和冻结附件见[版本索引](docs/public-version-map.md)。早期实验和演示集中在[历史资料](docs/archive/README.md)。
 
 代码许可见 [Apache 2.0](LICENSE)；公开政策文件按其原始来源引用。

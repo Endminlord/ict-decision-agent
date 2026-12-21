@@ -88,7 +88,7 @@ async function refresh(){
     const tr=(L.records||[]).filter(r=>r.note).slice(-6).reverse();
     $('trace').innerHTML='<table><tr><th>rec</th><th>时间</th><th>动作→目标</th><th>溯源摘要</th></tr>'+
       tr.map(r=>'<tr><td class="mono">'+(r.rec_id||'').slice(4,12)+'</td><td class="mono dim">'+String(r.ts||'').slice(5,16)+'</td><td>'+r.action+' → <span class="mono">'+String(r.target||'').split('/').pop()+'</span></td><td class="dim">'+String(r.note||'').slice(0,64)+'…</td></tr>').join('')+'</table>'+
-      '<div class="dim" style="margin-top:4px;font-size:12px">复核命令见 docs/复核命令.md · G 层演进线 0.48→0.76→0.96→1.00 全程在案</div>';
+      '<div class="dim" style="margin-top:4px;font-size:12px">复核命令见 docs/reproduce.md · G 层演进线 0.48→0.76→0.96→1.00 全程在案</div>';
     // import
     $('imp').innerHTML='<div class="layer"><span>import-corpus 单元</span><span class="badge '+(I.unit==='active'?'ok':'warn')+'">'+I.unit+'</span></div>'+
       '<div class="mono dim" style="margin-top:6px;white-space:pre">'+(I.marker_tail||[]).join('\n')+'</div>';

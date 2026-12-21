@@ -1,5 +1,7 @@
 # BENCHMARK：三条被证伪的假设 + 一条跑通的发现
 
+> 历史记录。本文说明当时的实验或设计；现行流程见[系统架构](docs/architecture.md)。
+
 > 本页保留早期实验与统计口径。当前交付使用的数字、测量范围及复跑方法见[12 月实测](docs/december-validation.md)。
 
 

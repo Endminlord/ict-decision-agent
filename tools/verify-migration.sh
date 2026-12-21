@@ -14,7 +14,7 @@
 # 设计取舍：**不断言具体条数**。50 / 22 / 31 这些值会随词表与抽取规则演进
 # 而变化（例如 2026-10-18 加 org_bad_infix 后变为 48 / 21 / 29），把它们写成
 # 硬断言会让脚本一改词表就红。脚本只断言「链路通不通」与「定性关系对不对」，
-# 具体读数打印出来由人对照 240-ict-migration-mig002.md。
+# 具体读数打印出来由人对照 docs/archive/240-ict-migration-mig002.md。
 #
 # 退出码：0 全过 / 1 有失败 / 2 用法错误
 
@@ -59,7 +59,7 @@ print_sha() {
     fi
   done
   info ""
-  info "对照 240-ict-migration-mig002.md §4 记录的历史值；不同即表示该文件被改过。"
+  info "对照 docs/archive/240-ict-migration-mig002.md §4 记录的历史值；不同即表示该文件被改过。"
 }
 
 if [ "$SHA_ONLY" = 1 ]; then

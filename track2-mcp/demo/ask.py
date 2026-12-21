@@ -6,7 +6,7 @@
 1. MCP 服务（`ict-track2-mcp`）在真实问答里到底起什么作用；
 2. 「确定性核验」与「让模型自由发挥」的差别有多大。
 
-链路（节点编号对应 `247-ict-track2-workflow.md`）：
+链路（节点编号对应 `docs/archive/247-ict-track2-workflow.md`）：
 
     [1] 问题 → embedding → ES kNN 检索候选片段     ← 对应「平台知识库检索」节点
     [2] list_sources(query) 列出可用来源分布       ← 对应「片段回查」节点

@@ -124,8 +124,8 @@ def main():
     for p in HERE.rglob("*.md"):
         if ".venv" in p.parts or "node_modules" in p.parts:
             continue
-        if p == HERE / "docs/defense-consistency-20261030.md":
-            continue  # 固定的历史审计记录，保留被审计的旧值
+        if p.is_relative_to(HERE / "docs/archive"):
+            continue  # 保留早期实验原始口径
         txt = p.read_text(encoding="utf-8", errors="ignore")
         for s in stale:
             if s in txt:
