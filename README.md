@@ -1,59 +1,56 @@
 # 可进化决策智能体：让政策问答能回到原文
 
-第十一届华为 ICT 大赛 · 中国创新赛 · 赛题 3「基于 ModelEngine Nexent 打造可进化决策智能体」
+第十一届华为 ICT 大赛 · 中国创新赛 · 赛题 3「基于华为 ModelEngine Nexent 打造可进化决策智能体」
 
-政策研究员或企业申报人员可以直接问，比如“这份通知对场景描述有字数要求吗？”，系统会查找相关文件、沿引用寻找依据，并把答案关联到可回查的原文。最重要的输出是**哪份文件、哪段话支持这个结论**。当资料不足时，检索工具会标记证据不足，供智能体决定怎样回答。
+企业申报人员不必逐份翻找通知。提出问题后，系统用 Nexent 编排检索和核验，沿着文件里提到的通知或办法继续查找，再把结论、出处和可核对的短引文一起给出。
 
-## 看一个真实例子
+**材料入口：** [开发设计 Word](01-开发设计文档.docx) · [Nexent 平台设计 Word](02-Nexent平台智能体设计说明.docx) · [公开复验附件：源码、知识库、MCP 与 Skill](release/december/README.md)
 
-2022 年智能制造试点示范行动对场景描述有什么要求？四部门的[公开通知](https://www.gov.cn/zhengce/zhengceku/2022-09/27/content_5712996.htm)在「二、推荐条件」第（五）项写的是：“每个场景描述控制在3000字以内，可配图说明。”
+## 看一个真实案例
 
-这项要求针对**每个场景的描述**。在[随库公开样本](ict-corpus-manufacturing-real/chunks.jsonl)里找到文本块 `e60f3d73d68d2781-0000`，即可看到完整上下文。12 月的离线验收中，正确引文定位到归档原文的字符区间 `[665, 688)`；把“3000”改成“5000”，核验工具就拒绝这条引文。这个例子展示的是出处核验，平台问答的历史画面另见[跨文档回答](evidence/09-ui-qa-cross-doc.png)和[证据不足的回答](evidence/10-ui-qa-insufficient.png)。
+**2022 年智能制造试点示范行动对每个场景的描述有什么要求？** 四部门的[公开通知](https://www.gov.cn/zhengce/zhengceku/2022-09/27/content_5712996.htm)在「二、推荐条件」第（五）项写道：
 
-## 它怎么找依据
+> 每个场景描述控制在3000字以内，可配图说明。
 
-1. **先找相关段落。** [检索工具](tools/cross-doc-demo.py)同时找“意思接近”的段落和“关键词匹配”的段落。两组得分针对当前问题分别标准化，再按 0.6 和 0.4 合并。
-2. **再补文件之间的联系。** [图谱模块](tools/graph_retrieval.py)用文件关系补入候选段落，系统再精排、检查第一轮证据是否足够。遇到被引用的文件名，可以继续检索；整个过程共 1 至 3 轮。图谱负责指路，判断引文仍要回原文。
-3. **把可查的依据交给智能体。** [检索 MCP](mcp/retrieval-mcp-server.py)把检索和出处回查提供给 Nexent；[Skill](skills/)描述作答与复核的步骤。[引文核验模块](track2-mcp/)检查引用文字。当前仓库版还会把引文绑定到实际返回的文档和文本块；如果只能在另一份文件找到相同措辞，就标为待核实。用户可以对着原文核对文件、数字和限定条件。
+关键在于限制针对的是**每个场景**。把文本块编号和这句话交给离线回查工具，能在归档正文找到位置 `[665, 688)`；把 **3000** 改成 **5000**，这个来源就找不到对应引文。这个例子展示单份文件的出处核验。跨文件查找和证据不足时的交互，见 2026 年 10 月 Nexent 演示的[跨文档问答截图](evidence/09-ui-qa-cross-doc.png)与[证据不足截图](evidence/10-ui-qa-insufficient.png)。
 
-12 月 21 日读取的 Nexent 发布版 v2 使用一个智能体，配置 **DeepSeek V4.1 Flash**（经 WorkBuddy 接入）、6 项工具和 6 项 Skill，最多 12 个模型执行步骤。这 12 步是平台预算，和上面的 1 至 3 轮检索分别计数。12 月比赛交付时冻结的检索源码基线为 `c3476563`。查看本仓库当前源码、复跑当时的 ZIP、核对平台发布配置，请分别按[版本索引](docs/public-version-map.md)选择入口。
+## 一次问答怎么走
 
-## 在自己的电脑上试一下
-
-从仓库根目录运行下列命令。建议使用 Python 3.10 或以上；这两个例子使用本地文件，无需 Nexent 账号、模型密钥或在线服务。
-
-```sh
-# 用制造业词表从随库的合成例子里抽取关系；输出文件保存在临时目录
-python3 ontology/build.py --src ict-corpus-manufacturing/chunks.jsonl \
-  --terms ontology/terms.manufacturing.zh.json --workers 1 --out /tmp/ict-relations.jsonl
-
-# 检查检索代码如何配对题目、识别出处变化、报告组件故障
-python3 -m unittest discover -s mcp/tests -p 'test_retrieval_baseline.py'
+```mermaid
+flowchart TB
+    Q["用户提问"] --> N["Nexent 智能体：选择工具，组织答案"]
+    S["政策溯源 Skill：约定检索和引用步骤"] -.-> N
+    N --> M["检索 MCP：向量和关键词双路召回"]
+    M --> R["合并候选；启用时用图谱补线索；精排"]
+    R --> G{"首轮证据是否足够？"}
+    G -->|足够| C["按需续查相关文件，并在原文核实引文"]
+    G -->|不足| E["说明缺哪份材料、版本或条款"]
+    M -->|工具出错| F["单独提示查询故障"]
+    C --> A["Nexent 返回结论、来源和短引文"]
 ```
 
-在 Ubuntu 22.04 复跑，第一条处理 25 个文本块，得到 5 条严格候选关系；第二条通过 7 项测试。命令适用于 Linux、macOS 或 Windows 的 WSL。更多可复现步骤见[运行与复核指南](docs/reproduce.md)。
+图展示当前仓库的流程。Nexent 通过 MCP 调用 `retrieval_cross_doc` 查证据，必要时用 `retrieval_trace_source` 按文本块回查。引文核验在检索服务内完成。已发布的 Nexent v2 配置及其与当前公开代码、冻结附件的关系，见[平台配置](02-Nexent平台智能体设计说明.md)和[版本索引](docs/public-version-map.md)。
 
-## 12 月实际核对了什么
+## 三条技术亮点
 
-| 问题 | 本轮记录 |
-| --- | --- |
-| 政务资料有多少？ | 757,810 条原始记录，去重并剔除无效日期后保留 **692,698 条**，切成 **1,864,451 个文本块**。这是源文件计数。 |
-| 制造业样本能回查到哪里？ | 归档保存 489 份非空正文，共切成 2,109 块。复核到可逐字定位的 1,194 处原文区段，分布在 295 篇文件中。 |
-| 构图能复现吗？ | 用相同顺序重新构图，487 个公开标题的回放输出全部一致；改按文档编号和位置排序，172 个标题返回了不同的引用块集合。因此重建要保留输入顺序。 |
-| 为什么保留原检索方案？ | 在同一批 60 道题上，基线和候选方案各跑两轮，240 次请求全部返回。基线两轮的检索往返 p95 为 163、178 毫秒，候选为 222、253 毫秒。这里测的是检索工具，未计入模型生成答案的时间。 |
+| 做法 | 为什么有用 | 去哪里核对 |
+| --- | --- | --- |
+| **Nexent 编排与 MCP / Skill 分工** | Nexent 决定何时查资料，Skill 明确何时续查、引用或提示缺证，MCP 提供可复用的检索和原文回查工具。 | [系统架构](docs/architecture.md) · [政策溯源 Skill](skills/governance-policy-trace/SKILL.md) · [检索 MCP 契约](mcp/retrieval-mcp.json) |
+| **同源引文核验** | 相似段落可以提供线索，但引文必须回到指定文件和文本块。如果同一句话只出现在另一份文件，原引用仍标为待核实。 | [25 项同源回归](mcp/tests/test_source_binding.py) · [30 个公开样本的归属对照](docs/december-revision.md) |
+| **用行业词表辅助构建本体** | 共用抽取程序，通过切换词表提出行业关系候选，供进一步核对。同一批 2,109 个公开制造业文本块，制造业与政务词表分别提出 765 和 822 条严格候选，其中 675 条共有。 | [本体构建与词表](ontology/README.md) · [语料与实验口径](docs/december-validation.md) |
 
-当前公开代码对引文多核一层：当原句只出现在文件 A 时，不把它当作文件 B 的引文。这个行为可用[错文件和重复引文回归](mcp/tests/test_source_binding.py)检查。
+## 两条命令，离线复验
 
-想自己核对一条引用，可以把文本块编号和待核的原句交给[来源回查工具](ict-corpus-manufacturing-real/source_view.py)：工具分别显示归档文件链接、文本位置和核对状态。示例命令在[运行指南](docs/reproduce.md)。
+在仓库根目录使用 Python 3.10 或以上运行。无需 Nexent 账号、模型密钥或在线服务。
 
-[逐项复验说明](docs/december-validation.md)列出样本、日期和测试方法。这里的 12 月结果以离线复验和检索回放为主；Nexent 当前版本的完整在线问答和独立盲评仍待验收。
+```sh
+python3 -S -B ict-corpus-manufacturing-real/source_view.py \
+  --chunk e60f3d73d68d2781-0000 \
+  --quote '每个场景描述控制在3000字以内，可配图说明。'
 
-## 从哪里继续
+python3 -S -B -m unittest discover -s mcp/tests -p 'test_source_binding.py'
+```
 
-1. **看系统怎样作答：** [系统架构](docs/architecture.md) · [答辩常见问题](docs/defense-qa.md)。
-2. **查 Nexent 配置：** [Nexent 平台设计说明](02-Nexent平台智能体设计说明.md) · [开发设计文档](01-开发设计文档.md)。
-3. **自己跑一遍：** [离线运行与复核](docs/reproduce.md) · [12 月冻结附件](release/december/README.md) · [12 月实测记录](docs/december-validation.md)。
+第一条返回原始通知地址、文本位置 `[665, 688)` 和状态 `exact_in_bound_chunk`。第二条检查错文件、错位置和一条原句出现在多处等情形。制造业资料中，295 份文件里的 1,194 处原文区段可逐字唯一定位；可用同一个[来源回查工具](ict-corpus-manufacturing-real/README.md)继续检查。
 
-当前代码、发布配置和冻结附件见[版本索引](docs/public-version-map.md)。早期实验和演示集中在[历史资料](docs/archive/README.md)。
-
-代码许可见 [Apache 2.0](LICENSE)；公开政策文件按其原始来源引用。
+**继续阅读：** [离线运行与复核](docs/reproduce.md) · [12 月实测记录](docs/december-validation.md) · [历史资料](docs/archive/README.md)。代码采用 [Apache 2.0](LICENSE)，政策文件按原始来源引用。
