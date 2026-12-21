@@ -1,5 +1,8 @@
 # 赛题 2 · AgentArts 工作流设计（政务决策依据查询）
 
+> 正文保留其原始口径、示例和历史背景，请勿将它当作当前配置或新增验收结果。 [当前版本入口与可复跑的公开示例](docs/public-version-map.md)。
+
+
 > 本文是 `246-ict-track2-design.md` 的深化：246 讲「方案是什么」，本文讲「在 AgentArts 上怎么搭」。
 > 平台事实来源：华为云官方文档（`support.huaweicloud.com/usermanual-agentarts0/`），读取时间 2026-10-15。
 > ⚠ 本机**尚未获得 AgentArts 公测权限**（已提交申请，审核中），因此本文是**设计**，不是**已建成**的记录。

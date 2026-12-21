@@ -124,100 +124,173 @@ def _get_verifier():
 
 
 def _quote_anchor(text: str) -> str:
-    """从正文抽取适合精确核验的连续短锚句（24–48 字，避开引号/换行/省略号）。"""
-    cleaned = re.sub(r"\s+", " ", text or "").strip()
+    """选连续原句；保留内部空白，字符位置始终对应原始文本。"""
+    cleaned = (text or "").strip()
     if len(cleaned) < 12:
         return ""
-    # 按句边界拆分，优先取含实词且不含引号/反斜杠的中等句子片段
-    best = ""
-    for seg in re.split(r"[。；！？\n\"“”‘’\\]+", cleaned):
-        s = seg.strip(" ，,：:")
-        if len(s) >= 24:
-            return s[:48]
-        if len(s) > len(best):
-            best = s
-    return best[:48] if len(best) >= 12 else cleaned[:48]
+    # If an automatic lead sentence occurs twice, prefer a different continuous
+    # sentence from the same material. No fallback outside this source or snippet.
+    best = first = ""
+    for seg in re.split(r"[。；！？\\n\"“”‘’\\\\]+", cleaned):
+        part = seg.strip(" ，,：:")
+        if len(part) >= 24:
+            candidate = part[:48]
+            first = first or candidate
+            if cleaned.find(candidate) == cleaned.rfind(candidate):
+                return candidate
+        if len(part) > len(best):
+            best = part
+    return first or (best[:48] if len(best) >= 12 else cleaned[:48])
+
+
+def _key(value):
+    # Identifiers are case-sensitive; no fuzzy matches or title-based identities.
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _doc_key(ring):
+    explicit = _key(ring.get("doc_id"))
+    # The repository importers store <document id>.txt in path_or_url.
+    name = urllib.parse.urlsplit(_key(ring.get("path_or_url"))).path.rsplit("/", 1)[-1]
+    file_key = name[:-4] if re.fullmatch(r"[A-Za-z0-9_-]+\.txt", name) else ""
+    return explicit or file_key, bool(explicit and file_key and explicit != file_key)
+
+
+def _record_issue(ring, rec, cid):
+    if not rec.get("found") or not _key(rec.get("doc_id")) or _key(rec.get("chunk_id")) != cid:
+        return "chunk_unconfirmed"
+    doc, conflict = _doc_key(ring)
+    if ring.get("source_conflict") or conflict or (doc and doc != _key(rec.get("doc_id"))):
+        return "document_mismatch"
+    if ring.get("via") == "graph" and _key(ring.get("chunk_id")) not in ("", cid):
+        return "chunk_mismatch"
+    for key in ("version", "version_id", "edition"):
+        if ring.get(key) not in (None, "") and ring[key] != rec.get(key):
+            return "version_unconfirmed"
+    title = rec.get("title") or ""
+    if ring.get("title") and ring["title"] != (title[:80] if ring.get("via") == "graph" else title):
+        return "title_mismatch"
+    if ring.get("date") and str(ring["date"])[:10] != str(rec.get("date") or "")[:10]:
+        return "date_mismatch"
+    if type(rec.get("char_offset")) is not int or rec["char_offset"] < 0:
+        return "offset_unconfirmed"
+    if ring.get("via") != "graph" and ring.get("char_offset") is not None:
+        if type(ring["char_offset"]) is not int or ring["char_offset"] != rec["char_offset"]:
+            return "offset_mismatch"
+    if ring.get("content") and ring["content"] != rec.get("text"):
+        return "content_mismatch"
+    return ""
+
+
+def _graph_evidence_issue(ring, text):
+    # Legacy graph char_offset is a trigger *inside* the block, not its document offset.
+    trigger = ring.get("graph_trigger_offset", ring.get("char_offset"))
+    evidence = ring.get("evidence")
+    if not isinstance(evidence, str) or not evidence:
+        return "graph_evidence_missing"
+    if trigger is None:
+        first = text.find(evidence)
+        return "" if first >= 0 and text.find(evidence, first + 1) < 0 else "graph_span_unconfirmed"
+    if type(trigger) is not int or not 0 <= trigger < len(text):
+        return "graph_trigger_mismatch"
+    lo, hi = max(0, trigger - len(evidence) + 1), min(len(text), trigger + len(evidence))
+    first = text.find(evidence, lo, hi)
+    if first < 0 or text.find(evidence, first + 1, hi) >= 0:
+        return "graph_trigger_mismatch"
+    return ""
 
 
 def _enrich_graph_ring_content(ring: dict, verifier) -> None:
-    """在精排与词面门控之前用 <1ms Track2 lookup 补全图谱环完整正文与偏移。"""
-    if verifier is None:
+    """图谱候选只有在对应块、文件与原句一致时，才补充正文供精排。"""
+    if verifier is None or ring.get("via") != "graph":
         return
-    cid = ring.get("corpus_chunk_id") or (ring.get("chunk_id") if ring.get("via") == "graph" else None)
+    cid = _key(ring.get("corpus_chunk_id")) or _key(ring.get("chunk_id"))
     if not cid:
         return
     try:
-        rec = _as_dict(verifier.lookup_dict(str(cid), include_text=True))
-        if rec.get("found"):
-            full_txt = rec.get("text") or ""
-            if full_txt and (not ring.get("content") or len(full_txt) > len(ring.get("content") or "")):
-                ring["content"] = full_txt
-                ring["content_chars"] = len(full_txt)
-                ring["excerpt"] = full_txt[:200]
-            ring["corpus_chunk_id"] = rec.get("chunk_id") or cid
-            ring["doc_id"] = ring.get("doc_id") or rec.get("doc_id")
-            ring["char_offset"] = rec.get("char_offset", ring.get("char_offset"))
-            ring["title"] = ring.get("title") or rec.get("title")
-            ring["date"] = ring.get("date") or (rec.get("date") or "")[:10]
-            ring["source"] = ring.get("source") or rec.get("source")
+        rec = _as_dict(verifier.lookup_dict(cid, include_text=True))
+        text = rec.get("text") or ""
+        if _record_issue(ring, rec, cid) or _graph_evidence_issue(ring, text):
+            return
+        ring.setdefault("graph_trigger_offset", ring.get("char_offset"))
+        ring.update(content=text, content_chars=len(text), excerpt=text[:200],
+                    corpus_chunk_id=cid, doc_id=rec["doc_id"], char_offset=rec["char_offset"])
+        ring["title"] = ring.get("title") or rec.get("title")
+        ring["date"] = ring.get("date") or (rec.get("date") or "")[:10]
+        ring["source"] = ring.get("source") or rec.get("source")
     except Exception:
-        pass
+        # The verification step returns a fail-closed status.
+        return
 
 
 def _verify_ring_with_track2(ring: dict, verifier) -> dict:
-    """用 <1ms Track2 FastQuoteVerifier 为检索环补充全文/偏移/corpus_chunk_id 与核验结论。"""
-    if verifier is None:
-        ring.setdefault("quote_verification", {"available": False, "reason": _VERIFIER_ERR or "unavailable"})
-        return ring
+    """全库检索提供风险信号；确定出处必须在目标块找到连续原句。"""
     t0 = time.perf_counter()
-    _enrich_graph_ring_content(ring, verifier)
-
-    # 2. 对正文/证据锚做 Track2 引用真实性核验
-    anchor = ""
-    if ring.get("via") == "graph" and ring.get("evidence"):
-        anchor = _quote_anchor(str(ring["evidence"]))
-    if not anchor:
-        anchor = _quote_anchor(str(ring.get("content") or ring.get("excerpt") or ""))
-    if len(anchor) < 6:
-        ring["quote_verification"] = {
-            "available": True,
-            "verified": False,
-            "reason": "anchor_too_short",
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 3),
-        }
-        return ring
-
+    out = {"available": verifier is not None, "verified": False, "source_bound": False,
+           "verbatim": False, "partial": False, "risk_flags": [], "hit_count": 0,
+           "specificity": 0.0, "corpus_chunk_id": None, "doc_id": None, "char_offset": None}
+    ring["quote_verification"] = out
     try:
+        if verifier is None:
+            out["reason"] = "track2_unavailable"
+            return ring
+        graph = ring.get("via") == "graph"
+        anchor = _quote_anchor(str((ring.get("evidence") if graph else
+                                   ring.get("content") or ring.get("excerpt")) or ""))
+        out["anchor"] = anchor
+        if len(anchor) < 6:
+            out["reason"] = "anchor_too_short"
+            return ring
         qv = _as_dict(verifier.verify_quote(anchor, max_hits=1))
-        hits = qv.get("hits") or []
-        first = _as_dict(hits[0]) if hits else {}
-        if first:
-            ring["corpus_chunk_id"] = ring.get("corpus_chunk_id") or first.get("chunk_id")
-            ring["doc_id"] = ring.get("doc_id") or first.get("doc_id")
-            if ring.get("char_offset") is None:
-                ring["char_offset"] = first.get("char_offset")
-        ring["quote_verification"] = {
-            "available": True,
-            "verified": bool(qv.get("verified")),
-            "verbatim": bool(qv.get("verbatim")),
-            "partial": bool(qv.get("partial")),
-            "risk_flags": list(qv.get("risk_flags") or []),
-            "hit_count": int(qv.get("hit_count", 0) or 0),
-            "specificity": float(qv.get("specificity", 0.0) or 0.0),
-            "corpus_chunk_id": ring.get("corpus_chunk_id"),
-            "doc_id": ring.get("doc_id"),
-            "char_offset": ring.get("char_offset"),
-            "anchor": anchor,
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 3),
-        }
+        out.update(partial=bool(qv.get("partial")), risk_flags=list(qv.get("risk_flags") or []),
+                   hit_count=int(qv.get("hit_count") or 0), specificity=float(qv.get("specificity") or 0))
+        # A corpus key is authoritative even if global top-1 is a duplicate in another file.
+        cid = _key(ring.get("corpus_chunk_id")) or (_key(ring.get("chunk_id")) if graph else "")
+        if not cid:
+            doc, conflict = _doc_key(ring)
+            first = _as_dict((qv.get("hits") or [{}])[0])
+            # An opaque ES id or matching title/text alone cannot establish provenance.
+            # To resolve ES -> corpus require independently matching document and full text;
+            # when multiple blocks match also require the independently supplied block offset.
+            if (conflict or not doc or doc != _key(first.get("doc_id")) or not ring.get("content")
+                    or (out["hit_count"] != 1 and ring.get("char_offset") is None)):
+                out["reason"] = "source_unconfirmed"
+                return ring
+            cid = _key(first.get("chunk_id"))
+            if not cid:
+                out["reason"] = "chunk_unconfirmed"
+                return ring
+        rec = _as_dict(verifier.lookup_dict(cid, include_text=True))
+        text = rec.get("text") or ""
+        issue = _record_issue(ring, rec, cid)
+        if not issue and graph:
+            issue = _graph_evidence_issue(ring, text)
+        if issue:
+            out["reason"] = issue
+            return ring
+        start = text.find(anchor)
+        if start < 0 or text.find(anchor, start + 1) >= 0:
+            out["reason"] = "anchor_location_unconfirmed"
+            return ring
+        # The global report can aggregate many copies. Assess *this* occurrence's
+        # context independently so another file cannot hide a qualifier or negation.
+        local = _as_dict(verifier.verify_span(text, start, start + len(anchor)))
+        out["risk_flags"] = list(dict.fromkeys(out["risk_flags"] + list(local.get("risk_flags") or [])))
+        out["partial"] = bool(out["partial"] or local.get("partial") or out["risk_flags"])
+        if graph:
+            ring.setdefault("graph_trigger_offset", ring.get("char_offset"))
+        ring.update(corpus_chunk_id=cid, doc_id=rec["doc_id"], char_offset=rec["char_offset"])
+        out.update(source_bound=True, verbatim=True, corpus_chunk_id=cid, doc_id=rec["doc_id"],
+                   char_offset=rec["char_offset"], anchor_span=[start, start + len(anchor)],
+                   verified=bool(qv.get("verified") and local.get("verified") and not out["partial"]))
+        if not out["verified"]:
+            out["reason"] = "track2_not_verified"
     except Exception as exc:
-        ring["quote_verification"] = {
-            "available": True,
-            "verified": False,
-            "error": repr(exc)[:120],
-            "latency_ms": round((time.perf_counter() - t0) * 1000, 3),
-        }
+        out.update(verified=False, reason="verification_error", error=type(exc).__name__)
+    finally:
+        out["latency_ms"] = round((time.perf_counter() - t0) * 1000, 3)
     return ring
+
 
 
 def _load_manifest() -> dict:
@@ -395,14 +468,16 @@ def retrieval_trace_source(chunk_id: str) -> dict:
 
     s = _as_dict(d.get("_source"))
     body = s.get("content") or ""
+    locator = core.source_locator(s)
     out = {
         "found": True,
         "chunk_id": cid,
         "corpus_chunk_id": None,
-        "doc_id": s.get("doc_id"),
-        "char_offset": s.get("char_offset"),
-        "title": s.get("title"),
-        "date": (s.get("date") or "")[:10],
+        "doc_id": None,
+        "char_offset": None,
+        **locator,
+        "title": locator.get("title"),
+        "date": (locator.get("date") or "")[:10],
         "source": s.get("process_source"),
         "path_or_url": s.get("path_or_url"),
         "file_size": s.get("file_size"),

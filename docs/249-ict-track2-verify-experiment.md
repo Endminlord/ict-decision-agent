@@ -1,5 +1,8 @@
 # 249 · `verify_quote` 到底有没有用？—— 对照实验
 
+> 正文保留其原始口径、示例和历史背景，请勿将它当作当前配置或新增验收结果。 [当前版本入口与可复跑的公开示例](public-version-map.md)。
+
+
 > 赛题 2 交付物。回答一个必须回答的问题：**MCP 的引用核验环节，是装饰还是真拦得住东西？**
 > 实验日期 2026-10-16 · 脚本 `ict-track2-mcp/demo/experiment.py` · 原始读数 `demo/experiment.json`
 

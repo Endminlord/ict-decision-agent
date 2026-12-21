@@ -16,6 +16,7 @@ QUIET=0
 [ "${1:-}" = "--quiet" ] && QUIET=1
 
 PASS=0
+SKIPPED=0
 FAIL=0
 FAILED_ITEMS=()
 
@@ -37,6 +38,7 @@ bad() {
 }
 
 skip() {
+  SKIPPED=$((SKIPPED + 1))
   [ "$QUIET" = "1" ] && return 0
   printf '  \033[33m—\033[0m %-34s %s\n' "$1" "${2:-}"
   return 0
@@ -238,11 +240,14 @@ fi
 section "9. 平台模型连通性（UI 显示「可用」的前提）"
 # connect_status 默认 not_detected ⇒ 平台 UI 的智能体卡片全部消失（01-开发设计文档 §503）。
 # 这里只做检测 + 幂等触发平台自己的 healthcheck，不直接改库。
-PLATFORM_API="http://localhost:5010"
-if ! command -v docker >/dev/null 2>&1; then
-  ok "平台检查" "docker 未安装，跳过（不影响检索链路）"
+PLATFORM_API="${NEXENT_PLATFORM_API:-http://localhost:5010}"
+# 可选在线检查：持有方自行设置授权令牌；未设置就不访问平台。
+if [ -z "${NEXENT_PLATFORM_TOKEN:-}" ]; then
+  skip "平台检查" "未提供 NEXENT_PLATFORM_TOKEN；没有发起平台 API 请求"
+elif ! command -v docker >/dev/null 2>&1; then
+  skip "平台检查" "docker 未安装，未检查平台"
 elif ! docker ps --format '{{.Names}}' 2>/dev/null | grep -q '^nexent-postgresql$'; then
-  ok "平台检查" "nexent-postgresql 未运行，跳过"
+  skip "平台检查" "nexent-postgresql 未运行，未检查平台"
 else
   q_status() {
     docker exec nexent-postgresql psql -U root -d nexent -tAc \
@@ -255,7 +260,7 @@ else
     printf '%s\n' "$st" | grep '|not_detected$' | while IFS='|' read -r dn mt _cs; do
       enc="$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1]))' "$dn" 2>/dev/null)"
       curl -s -m 25 -X POST "$PLATFORM_API/api/model/healthcheck?display_name=$enc&model_type=$mt" \
-        -H 'Authorization: Bearer mock_access_token' >/dev/null 2>&1 || true
+        -H "Authorization: Bearer ${NEXENT_PLATFORM_TOKEN}" >/dev/null 2>&1 || true
     done
     st="$(q_status)"
   fi
@@ -268,7 +273,7 @@ else
       "启动平台后重跑；或 POST $PLATFORM_API/api/model/healthcheck?display_name=<显示名>&model_type=llm"
   fi
   agents="$(curl -s -m 15 "$PLATFORM_API/api/agent/list?page=1&page_size=50" \
-            -H 'Authorization: Bearer mock_access_token' 2>/dev/null \
+            -H "Authorization: Bearer ${NEXENT_PLATFORM_TOKEN}" 2>/dev/null \
             | python3 -c 'import json,sys
 try:
     d = json.load(sys.stdin)
@@ -279,7 +284,7 @@ except Exception:
     print("-")' 2>/dev/null)"
   case "$agents" in
     [1-9]*) ok "智能体可见性" "$agents is_available=true" ;;
-    *)      ok "智能体可见性" "平台 API 未响应（不影响检索链路）" ;;
+    *)      bad "智能体可见性" "未确认有可用的智能体" "核对平台权限、服务状态及响应格式" ;;
   esac
 fi
 
@@ -287,8 +292,8 @@ fi
 say ""
 say "──────────────────────────────────────────"
 if [ "$FAIL" -eq 0 ]; then
-  printf '\033[32m预检通过：%d 项全部 OK\033[0m\n' "$PASS"
-  say "可以上台。"
+  printf '\033[32m预检：%d 项通过，%d 项跳过\033[0m\n' "$PASS" "$SKIPPED"
+  if [ "$SKIPPED" -gt 0 ]; then say "跳过项尚未验证。"; else say "本轮已执行项全部通过。"; fi
   exit 0
 fi
 printf '\033[31m预检失败：%d 项 OK · %d 项 ✗\033[0m\n' "$PASS" "$FAIL"

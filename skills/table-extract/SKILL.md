@@ -3,7 +3,7 @@ name: table-extract
 allowed-tools:
   - bash
 description: |
-  表格抽取工作流：将 PDF 原件或纯文本语料中的清单、指标表、责任分工表还原为结构化行列与线性化文本。
+  从 PDF 或已清洗文本提取表格线索，核对页码、表头和行列对应关系后引用。
 tags:
   - multimodal
   - table
@@ -11,17 +11,11 @@ tags:
   - corpus
 ---
 
-# 表格抽取工作流
+# 从文件中读取表格
 
-## 目标
-还原文档表格的行列结构与线性化表头标记，避免纯文本打平丢失对应关系。
+先看输入是什么。PDF 原件能保留更多布局信息；只有清洗文本时，先标出疑似表格的位置，不要从一串数字猜出列名。
 
-## 双通道与执行命令
-- **PDF 原件（高精矢量线检测）**：
-  `python3 tools/extract-tables.py --pdf <文件.pdf> --out /tmp/tables.md`（无矢量线时加 `--strategy text`；自测 `--self-test` 10/10）
-- **已清洗纯文本语料（保守结构识别）**：
-  `python3 tools/detect-tables.py --src <chunks.jsonl> --out /tmp/tagged.jsonl`（自测 `--self-test` 9/9）
+- **PDF 原件。** 在配置好 PyMuPDF 的环境中运行 `python3 tools/extract-tables.py --pdf <文件.pdf> --out /tmp/tables.jsonl`。默认先尝试表格结构识别，没有候选时再按文本间距识别；也可指定 `--strategy text`。输出按行保存 JSON，包含页码、行列数、Markdown 表格和“表头：值”的文本。抽查合并单元格、单位及行列对应关系。
+- **已清洗的文本块。** 运行 `python3 tools/detect-tables.py --src <chunks.jsonl> --out /tmp/tagged.jsonl`。判断依据包括前 120 字是否出现“序号”，或同一段是否有至少三个表头词及数字且不像叙述句。表格标记只用于发现候选；若要引用某行数字，需要核对原文件。
 
-## 识别判据与约束
-- 纯文本仅认定两类强结构证据：① 前 120 字含「序号」；② 表头词 ≥3 且同段紧跟数字（宁少判不造假）。
-- 线性化输出须保留 `| 列1 | 列2 |` 结构标记；PDF 合并单元格仅保留左上角值；换行业时须更新表头词表。
+给出结论时保留原文件、页码（有则写）、表头、行名、数值与单位；结构不清楚就报告缺少哪一项。

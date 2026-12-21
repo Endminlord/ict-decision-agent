@@ -1,17 +1,17 @@
 {
   "name": "retrieval",
-  "server_url": "http://172.20.0.1:8793/mcp",
+  "server_url": "http://127.0.0.1:8793/mcp",
   "transport": "streamable-http",
   "source": "local",
   "enabled": true,
   "framework": "fastmcp 2.14.7",
   "server_file": "retrieval-mcp-server.py",
-  "server_sha256": "f3904ad80f58c4e2cf6c4b0ab2c755c5f8aa4eecec1d5585452438f7ca12e3c6",
-  "run": "systemd user unit ~/.config/systemd/user/retrieval-mcp.service (enabled+active, Restart=always), 0.0.0.0:8793, path /mcp",
+  "server_sha256": "57ac2203a5f66af6abab97c029f3b9afaf36ca8ba7283dea3260fc1f56e66d6a",
+  "run": "FastMCP 提供 Streamable HTTP；接入方须核实网络范围、依赖与配置。本地离线样例不必启动这个服务。",
   "tools": [
     {
       "name": "retrieval_cross_doc",
-      "description": "政务/政策语料多跳检索：Hop-1 共形门控(τ=0.8505)+IDF词面覆盖+bge-reranker-base精排+Aho-Corasick GraphRAG注入，单次返回完整验证正文、偏移、元数据与Track2引用核验状态；证据不足时短路拒答返回 insufficient_evidence=true。",
+      "description": "融合向量与关键词候选，按需扩展图谱、精排和续查文件；工具返回候选、首轮证据判断、实际执行状态和各条引文的核验结果。",
       "params": {
         "query": {
           "type": "string"
@@ -43,13 +43,19 @@
         ],
         "date_range": [
           "string"
-        ]
+        ],
+        "execution": {
+          "status": "ok | degraded | error",
+          "issues": "list[str]",
+          "stage_ms": "dict"
+        },
+        "error": "str（检索故障时出现；先于 insufficient_evidence 判断）"
       },
       "nexent_tool_id": 38
     },
     {
       "name": "retrieval_trace_source",
-      "description": "按 chunk_id（兼容 ES _id 与语料 corpus chunk_id）回查原文片段、偏移与元数据，并附 Track2 引用核验状态。",
+      "description": "按文本块 ID 回查文件与正文，注明核验状态；找不到块和回查故障分别报告。char_offset 是块在文档内的起点。",
       "params": {
         "chunk_id": {
           "type": "string"
@@ -71,7 +77,7 @@
     },
     {
       "name": "retrieval_corpus_stats",
-      "description": "O(1) 清单统计（mtime/size 校验 <2ms）+ ES 已入库块数 + embedding/rerank 服务与 Track2 全库核验器状态。",
+      "description": "读取语料清洗记录、文本块与索引条目等可取得的统计；可按参数查询服务状态，缓存未命中时可能重新计数并保存本地清单。",
       "params": {
         "include_services": {
           "type": "bool",
@@ -105,6 +111,17 @@
         39,
         40
       ]
-    }
+    },
+    "observation_scope": "既有平台登记，不代表本次仓库改动已部署到 Nexent"
+  },
+  "configuration_scope": "公开仓库的工具契约示例。server_url 是同机客户端示例；容器化 Nexent 须填入其可达的授权地址。server_sha256 标识随仓服务文件；历史登记信息另列，并非实时探测。",
+  "quote_verification_fields": {
+    "available": "bool：是否取得核验器",
+    "verified": "bool：已绑定到目标块，目标块上下文和全库风险检查均通过",
+    "source_bound": "bool：锚句已在目标块定位；仅在新版核验分支返回",
+    "anchor_span": "[start,end)：锚句在该块内的字符区间；定位成功时返回",
+    "char_offset": "int：块在文档内的字符起点；可缺失",
+    "reason": "str：未核实原因，若有",
+    "skipped": "str：门控短路未核验时返回"
   }
 }

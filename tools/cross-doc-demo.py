@@ -179,10 +179,32 @@ def embed(text: str) -> list[float]:
     )["data"][0]["embedding"]
 
 
+# Read available source locators, never infer them from Elasticsearch's opaque _id.
+_RING_SOURCE_KEYS = ("corpus_chunk_id", "chunk_id", "doc_id", "char_offset",
+                     "title", "date", "version", "version_id", "edition")
+_RING_SOURCE_FIELDS = ["content", "process_source", "path_or_url", "source_type",
+                       *_RING_SOURCE_KEYS, *("metadata." + k for k in _RING_SOURCE_KEYS)]
+
+
+def source_locator(src):
+    """Keep explicit top-level/Nexent metadata coordinates; incompatible copies must not certify a source."""
+    meta = src.get("metadata") if isinstance(src.get("metadata"), dict) else {}
+    result = {}
+    for key in ("corpus_chunk_id", "doc_id", "char_offset", "title", "date",
+                "version", "version_id", "edition"):
+        aliases = ("corpus_chunk_id", "chunk_id") if key == "corpus_chunk_id" else (key,)
+        values = [m[a] for m in (src, meta) for a in aliases if m.get(a) not in (None, "")]
+        if len(values) > 1 and any(v != values[0] for v in values[1:]):
+            result["source_conflict"] = True
+        if values:
+            result[key] = values[0]
+    return result
+
+
 def knn(vec, index, k):
     body = {
         "knn": {"field": "embedding", "query_vector": vec, "k": k, "num_candidates": max(50, k * 10)},
-        "_source": ["title", "content", "date", "process_source", "path_or_url", "source_type"],
+        "_source": _RING_SOURCE_FIELDS,
     }
     return http_post_json(f"{ES}/{index}/_search", body, headers=_es_headers(), timeout=60.0)["hits"]["hits"]
 
@@ -242,7 +264,7 @@ def hybrid_search(query, index, k=10, alpha=0.6, n_cand=None, *, trace=None):
     body = {
         "size": cand,
         "query": {"multi_match": {"query": query, "fields": ["title^3", "content"]}},
-        "_source": ["title", "content", "date", "process_source", "path_or_url", "source_type"],
+        "_source": _RING_SOURCE_FIELDS,
     }
     lex = trace.call("bm25", http_post_json, f"{ES}/{index}/_search", body,
                      headers=_es_headers(), timeout=60.0)["hits"]["hits"]
@@ -867,7 +889,8 @@ def _build_es_ring(query: str, hit: dict, hop: int, index: str, excerpt_len: int
     src = hit["_source"]
     cid = hit["_id"]
     body = src.get("content") or ""
-    title = src.get("title") or ""
+    locator = source_locator(src)
+    title = locator.get("title") or ""
     full_text = (body + " " + title).strip()
     ext = extract(full_text)
     cov = idf_lexical_coverage(query, full_text, index=index)
@@ -875,13 +898,12 @@ def _build_es_ring(query: str, hit: dict, hop: int, index: str, excerpt_len: int
     ring = {
         "hop": hop,
         "chunk_id": cid,
-        "corpus_chunk_id": None,
-        "doc_id": src.get("doc_id"),
-        "char_offset": src.get("char_offset"),
+        "corpus_chunk_id": None, "doc_id": None, "char_offset": None,
+        **locator,
         "score": round(float(hit["_score"]), 4),
         "dense_score": round(float(hit["_score"]), 4),
-        "title": src.get("title"),
-        "date": (src.get("date") or "")[:10],
+        "title": locator.get("title"),
+        "date": (locator.get("date") or "")[:10],
         "level": level_of(src),
         "source": src.get("process_source"),
         "path_or_url": src.get("path_or_url"),

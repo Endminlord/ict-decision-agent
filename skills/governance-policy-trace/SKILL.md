@@ -5,8 +5,7 @@ allowed-tools:
   - retrieval_trace_source
   - retrieval_corpus_stats
 description: |
-  面向政务/政策法规语料的「检索-推理-溯源」工作流：单步多跳检索定位文件并自带出处与引文核验，
-  逐条核对后成文；证据不足时必须明确拒答，不得用模型记忆补答。
+  查找政策依据，按文件和文本块核对引文，说明适用范围、来源与尚缺的证据。
 tags:
   - retrieval
   - governance
@@ -14,34 +13,14 @@ tags:
   - mcp
 ---
 
-# 政策法规检索与溯源工作流
+# 从政策问题查到原文
 
-## 目标
-基于语料库真实原文片段作答并附可回查出处；证据不足时明确拒答，禁止编造。
+先找文件，再核对它是否真的支持要写的答案。比如，回答“每个场景的申报说明限多少字”时，依据应包含“每个场景”的限定和具体数字，同时标明是哪一份通知。
 
-## 工具契约
-- `retrieval_cross_doc(query, hops=2, top_k=5)`：单步完成混合召回 + GraphRAG/实体跳 + 重排 + 拒答门控，直接返回每条命中的完整 `content`、`chunk_id`/`corpus_chunk_id` 与 `quote_verification`。
-- `retrieval_trace_source(chunk_id)`：按 `chunk_id` 回查原文块；**仅作按需兜底**。
-- `retrieval_corpus_stats()`：获取语料与 ES 索引统计（按需说明数据口径时调用一次）。
+1. **检索。** 调用 `retrieval_cross_doc(query, hops=2, top_k=5)`。简单问题可用一次检索；如有被引用的文件名，可在一次工具调用内继续追查，总计一至三轮。工具会融合语义与关键词候选、补图谱线索、精排，再检查首轮证据。
+2. **先看运行状态。** 工具调用失败、返回顶层 `error` 或 `execution.status == "error"` 时，说明检索服务出错，暂时无法判断资料是否充分。即使故障响应同时带有 `insufficient_evidence: true`，也按故障处理。`degraded` 表示部分环节不可用：查看 `execution.issues`，只用来源仍能核实的材料；若关键材料无法核实，说明缺在哪一步。
+3. **再看证据。** 若正常检索返回 `insufficient_evidence: true`，说明这次查询没有找到足够依据，可请读者补充文号、地区或版本。若返回原因是这类问法超出检索支持范围，就说明原因，不把它说成资料不存在。保留工具自己的判定，不用单个分数替代首轮联合判断。
+4. **逐条核对出处。** 核对要引用的整句、文件标识、文本块和上下文。图谱关系或高分只是检索线索。随仓新版的 quote_verification 中，只有 `source_bound: true` 且 `verified: true` 才表示该锚句已在指定来源通过核验。`anchor_span` 是块内左闭右开的字符区间，`char_offset` 是块在文件内的起点。旧平台如不返回绑定状态，则回查指定来源并核对原句，不能把旧的全库命中升级为已绑定。工具核验的锚句可能只是段落的一部分；写入答案的数字、否定、对象、版本和例外都要能在同一出处读到。同一句出现在多份文件时，保留与问题相符的那一份。如果现有正文已足够，无需重复回查；否则可按块号调 `retrieval_trace_source(chunk_id)`。没有找到指定块、没有绑定到指定来源或服务返回错误时，该条不作为已核实引文。
+5. **写出读者可以检查的答案。** 先说结论，再列文件标题、适用对象、日期（如有）、短引文和块号。有多个版本就分别列明；缺原文时，直接写明仍需查哪一份文件，不用常识填空。
 
-## 执行步骤
-1. **单步检索**：优先调用 1 次 `retrieval_cross_doc(query, hops=2, top_k=5)`（简单事实题设 `hops=1` 更快）。
-2. **拒答门控**：若 `insufficient_evidence == true`、`max_score < 0.75` 或命中全部 `grounded == false` ⇒ **立即停止**，明确回答「语料库中没有找到足够依据」并给出可改问方向。
-3. **溯源直通（禁止逐条空转回查）**：`retrieval_cross_doc` 若已返回完整 `content` 与 `corpus_chunk_id`（或 `quote_verification.verified == true`），**直接校验引用，不要重复调用 `retrieval_trace_source`**；仅当个别核心条目的原文被截断、`corpus_chunk_id` 缺失或需核对邻接上下文时，才按需补调 `retrieval_trace_source(chunk_id)`（建议不超过 2 次），回查 `found == false` 的条目禁止写入结论。
-4. **成文**：按模板输出，末尾附引用块清单。
-
-## 成文模板
-```
-结论：<一句话>
-依据（按时间排序）：
-- <date> <title>（<发文机关 / 国家|省级|市级|媒体>）：<作用>  [chunk_id]
-制度沿革：<上位文件> → <落实文件> → …
-引用块清单：
-- chunk_id / title / date
-数据来源：<说明 indexed_docs 与 cleaned_docs 口径差异>
-```
-
-## 约束
-- `grounded=false` 的高分命中不得作为依据。
-- `indexed_docs`（ES 索引文档数）与 `cleaned_docs`（清洗后文档数）口径不同，引用时须标明。
-- 换行业时只改查询词与领域文案，不改流程与工具名。
+只有读者问到覆盖规模时才考虑 `retrieval_corpus_stats`：`cleaned_docs` 是清洗记录数，`total_chunks` 是文本块数，`indexed_docs` 是对应索引的条目数。记录实际返回的统计来源、日期和字段；字段缺失请写“未取得”。该工具可能生成本地统计缓存，开启服务检查还会查询外部依赖，纯离线复核用随仓记录即可。

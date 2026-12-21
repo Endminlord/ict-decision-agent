@@ -1924,6 +1924,23 @@ class FastQuoteVerifier:
     def lookup(self, chunk_id: str) -> Chunk | None:
         return self.corpus.lookup(chunk_id)
 
+    @staticmethod
+    def verify_span(text: str, start: int, end: int) -> dict:
+        """Apply the existing exact-hit risk rules to one specified raw-text span."""
+        if type(start) is not int or type(end) is not int or not 0 <= start < end <= len(text):
+            raise ValueError("invalid quote span")
+        quote = text[start:end]
+        qn = normalize(quote)
+        rep = ScanResult(quote=quote, qn=qn, qlen=len(qn), total=1)
+        if rep.qlen < MIN_QUOTE_CHARS:
+            rep.short = True
+        else:
+            hit = _risk_fields(text, [(start, end)], qn, _negation_marks(qn))
+            _absorb(rep, hit)
+            rep.hits = [{"match": "exact", **hit}]
+            rep.matched = 1
+        return format_verify_result(Corpus._seal(rep))
+
     def lookup_dict(self, chunk_id: str, *, include_text: bool = True) -> dict | None:
         cid_s = chunk_id if isinstance(chunk_id, str) else ("" if chunk_id is None else str(chunk_id))
         c = self.corpus.lookup(cid_s)

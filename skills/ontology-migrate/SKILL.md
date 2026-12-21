@@ -3,8 +3,7 @@ name: ontology-migrate
 allowed-tools:
   - bash
 description: |
-  换行业迁移工作流：验证「换行业只换词表、抽取代码零改动」的本体迁移链路与可执行判据。
-  适用于制造、医疗、金融等新领域冷启动及跨行业复用验证。
+  在固定语料上更换行业词表，比较新旧关系候选和出处，并记录为了迁移实际改了什么。
 tags:
   - ontology
   - migration
@@ -12,25 +11,13 @@ tags:
   - verification
 ---
 
-# 换行业迁移工作流
+# 给一个新行业试用旧的抽取程序
 
-## 目标
-用哈希校验与自动化迁移脚本证明：**抽取引擎代码零改动，迁移效果完全来自行业词表**。
+先做一个能复查的小实验：同一批文本块，保留相同次序、代码和参数，只换词表。这样才能看清哪些关系是词表带来的。
 
-## 文件分工
-- `ontology/schema.json` / `ontology/build.py` / `ontology/align.py` / `ontology/reason.py`：**跨行业不变**
-- `ontology/terms.<行业>.zh.json`：**唯一随行业替换的词表**
+1. 记录语料和词表版本、输入顺序，以及 `ontology/schema.json`、`ontology/build.py`、`ontology/align.py`、`ontology/reason.py` 的 SHA-256。
+2. 从相近领域的词表出发，检查文件与机构后缀、动作词、地区名和核心概念。需要改实体类型、关系定义或抽取程序时，单列实际改动，不和只换词表的对照混算。
+3. 在仓库根目录按[公开复现步骤](../../docs/reproduce.md)对同一来源运行两遍，将两套结果保存到不同的临时文件。输出含提取的候选关系，以及触发它的原文位置。
+4. 比较两套候选的交集、新增和缺失项；抽样回到原文核对关系方向、对象、版本和原文位置。分开记录候选数、出处检查结果、人工核对的样本数与结果。代码哈希相同只能说明本轮没有改那几个文件。
 
-## 执行步骤
-1. **记录代码基线哈希**（仓库根目录执行）：
-   `sha256sum ontology/schema.json ontology/build.py ontology/align.py ontology/reason.py`
-2. **准备新行业词表**：复制 `ontology/terms.governance.zh.json` 为 `ontology/terms.<行业>.zh.json`，替换 `doc_suffixes*`、`org_suffixes`、`org_bad_infix`、`*_verbs`、`region_names`、`concept_seeds`。
-3. **执行抽取**：
-   `python3 ontology/build.py --src <新行业语料.jsonl> --limit 2000 --terms ontology/terms.<行业>.zh.json --out /tmp/new.jsonl --loose-out /tmp/new-loose.jsonl`
-4. **一键迁移验证（7 项检查）**：`bash tools/verify-migration.sh`
-5. **复核零改码**：再次运行第 1 步 `sha256sum`，四个文件须逐字节一致。
-
-## 验收判据
-- 四核心文件迁移前后 `sha256` 完全一致；`provenance_failed == 0`；`reason.py --self-test` 全过。
-- 新行业词表产出三元组数显著高于政务词表在同语料上的产出。
-- 机关词避免单字后缀泛化（须配 `org_bad_infix`）；地名使用 `region_names` 白名单以保精度。
+制造业公开资料复跑中，在相同输入顺序下，制造业词表与政务词表分别提取 765 和 822 条严格候选。其中 675 条重合。某份词表提取的数量少，也可能只是不再匹配某些措辞；先抽查差异，再决定要保留哪些规则。[12 月验证记录](../../docs/december-validation.md)给出了样本与统计口径。

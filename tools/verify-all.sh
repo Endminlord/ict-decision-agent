@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# 答辩前一键验收：包完整性 + 判据自测 + 读数一致性。
+# 已配置环境中的完整演示验收：清单、离线自测、本地索引与演示。
 # 与 demo-preflight.sh 分工：那个查"环境能不能跑"，这个查"数字对不对"。
 #
-#   bash tools/verify-all.sh           # 全跑（含双侧评测，约 15 秒）
-#   bash tools/verify-all.sh --fast    # 跳过评测，只查包与自测（约 5 秒）
+#   bash tools/verify-all.sh           # 含双侧评测；会调用本地服务，请先核对环境
+#   bash tools/verify-all.sh --fast    # 仅跳过双侧评测；仍运行索引及演示检查
 #
 # 退出码：0 全部通过；1 有失败项。
 
@@ -11,7 +11,12 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
 FAST=0
-[ "${1:-}" = "--fast" ] && FAST=1
+case "$#:${1:-}" in
+  0:) ;;
+  1:--fast) FAST=1 ;;
+  1:-h|1:--help) sed -n '2,8p' "$0"; exit 0 ;;
+  *) echo "用法：bash tools/verify-all.sh [--fast]" >&2; exit 2 ;;
+esac
 
 PASS=0; FAIL=0
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$1"; PASS=$((PASS+1)); }
@@ -141,27 +146,29 @@ else
   bad "$T2/src 不存在"
 fi
 
-head_ "5. 演示链路（四条命令）"
+head_ "5. 演示链路（两题应给出出处、两题应拒答）"
+DEMO_TMP=$(mktemp -d) || exit 1
+trap 'rm -rf -- "$DEMO_TMP"' EXIT
 demo() {
-  local label="$1" q="$2" idx="${3:-}"
-  local out
+  local label="$1" expected="$2" q="$3" idx="${4:-}" case_dir rc result
+  case_dir=$(mktemp -d "$DEMO_TMP/case.XXXXXX") || { bad "$label → 无法准备临时目录"; return; }
+  # CLI 的 --out 只在答出时写出。每题使用新目录，不能误读上题的记录。
   if [ -n "$idx" ]; then
-    out=$(ES_INDEX="$idx" python3 tools/cross-doc-demo.py --query "$q" 2>&1)
+    ES_INDEX="$idx" python3 tools/cross-doc-demo.py --query "$q" --out "$case_dir/result.json" >"$case_dir/run.log" 2>&1
   else
-    out=$(python3 tools/cross-doc-demo.py --query "$q" 2>&1)
+    python3 tools/cross-doc-demo.py --query "$q" --out "$case_dir/result.json" >"$case_dir/run.log" 2>&1
   fi
-  if printf '%s\n' "$out" | grep -qE '证据不足|拒答|abstain'; then
-    ok "$label → 拒答"
-  elif printf '%s\n' "$out" | grep -qE '最高分 [0-9]'; then
-    ok "$label → 答出（$(printf '%s\n' "$out" | grep -oE '最高分 [0-9.]+' | head -1)）"
+  rc=$?
+  if result=$(python3 -I -B tools/tests/check_demo_result.py "$expected" "$q" "$rc" "$case_dir/run.log" "$case_dir/result.json"); then
+    ok "$label → $result"
   else
-    bad "$label → 输出异常"; printf '%s\n' "$out" | tail -3 | sed 's/^/      /'
+    bad "$label → $result"
   fi
 }
-demo "Q1 跨层级" "国家层面的优化营商环境条例是哪一年出台的？"
-demo "Q2 跨语言" "HTTP/2 的流量控制怎么工作？" "rfc-1024"
-demo "Q3 领域外拒答" "量子计算的退相干时间如何测量？"
-demo "Q4 纯符号拒答" "？？？"
+demo "Q1 跨层级" answer "国家层面的优化营商环境条例是哪一年出台的？"
+demo "Q2 跨语言" answer "HTTP/2 的流量控制怎么工作？" "rfc-1024"
+demo "Q3 领域外拒答" refuse "量子计算的退相干时间如何测量？"
+demo "Q4 纯符号拒答" refuse "？？？"
 
 if [ "$FAST" -eq 0 ]; then
   head_ "6. 双侧评测读数（约 10 秒）"

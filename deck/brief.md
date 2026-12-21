@@ -1,11 +1,12 @@
-# Brief
+# 历史答辩策划（13 页公开演示）
 
+> 本页随仓库 13 页历史 PPT/PDF 存档，介绍当时的设计。12 月答辩稿为组内单独交付的 8 页文件。[本次答辩问答](../docs/defense-qa.md) · [版本索引](../docs/public-version-map.md)
 - **Topic**: 基于 ModelEngine Nexent 打造可进化决策智能体 —— 让每条决策依据都能回查原文出处
 - **Audience**: 华为 ICT 大赛（中国创新赛）赛题 3 初赛技术评委；评委熟悉 AI 平台与工程实现，但对本项目零背景
 - **Scenario**: 初赛技术评审。材料随作品提交，评委大概率**先翻 PPT**（或按其要求做 8–10 分钟讲解）；无现场答疑机会时，PPT 必须能独立读懂
 - **Language**: 简体中文（技术术语保留英文原文，如 MCP / Skill / RAG / ONNX）
 - **Purpose / decision / action**: 让评委在 10 分钟内确认三件事并给出技术分：① 智能体回答**每条依据都能回查原文**（不是检索后拼凑）② **本体三层已实现且可复跑**（规则层 + 推理层 + 模型判定层，不是设计稿）③ **换行业零改码**（已用第二次迁移实测证明，四项指标全 0 改动）
-- **Duration and page count**: Git 仓库 13 页（含合规页）；比赛提交包 12 页。讲解按 15 分钟口径，逐页时间以 `page-plan.md` 为准。
+- **Duration and page count**: Git 仓库 13 页（含合规页）；当时另有 12 页版本。讲解按 15 分钟口径，逐页时间以 `page-plan.md` 为准。
   > **注（2026-10-17）**：决赛实际是 **15 分钟**讲解，本 brief 的 8–10 分钟是初赛评审口径；
   > 每页时间分配以 `答辩稿.md` §一 的时间码与 `deck/page-plan.md` 为准。
 - **Source material**: `ict-material-20261010/` 材料包 —— `01-开发设计文档.md`（技术方案 + 实测数字）· `02-Nexent平台智能体设计说明.md`（平台侧 + 7 个示例问答）· `03-场景无关契约与迁移设计.md`（三层契约）· `240-ict-migration-mig002.md`（迁移实测）· `241-ict-gpu-embedding.md`（GPU 实测）· `evidence/`（8 张 UI 实拍 + 日志）· `figures/nexent-callgraph.png`（调用关系图）· `videos/`（2 段录屏）
