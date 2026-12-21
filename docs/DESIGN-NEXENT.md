@@ -10,7 +10,7 @@
 
 例如，“每个场景描述控制在3000字以内”应与相应通知和原文同时出现。若读者问的是整份材料的篇幅，界面应保留“每个场景”这个限定，避免将局部要求改写成整份材料的上限。
 
-本页写的是**设计原则**。可见交互以[历史问答截图](evidence/09-ui-qa-cross-doc.png)为例；当前发布配置与检索链条见[项目架构](docs/architecture.md)。要重现核验过程，请看[复现指南](docs/reproduce.md)和[12 月复验结果](docs/december-validation.md)。
+本页写的是**设计原则**。可见交互以[历史问答截图](../evidence/09-ui-qa-cross-doc.png)为例；当前发布配置与检索链条见[项目架构](architecture.md)。要重现核验过程，请看[复现指南](reproduce.md)和[12 月复验结果](december-validation.md)。
 
 ---
 

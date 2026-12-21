@@ -53,7 +53,7 @@
 | D3-4 | 统计门控脚本（Wilcoxon 逐项配对，n≥15 下限写死）+ 回归守卫调度（冻结集=eval-stratified 固定层） | RIGOR_MATRIX + 门控脚本 |
 | D4 | GraphRAG 接线（并行，导入完成前必须） | — |
 | D5-6 | 治理 UI 三面板（后端无数据则静态占位，遵守方案 UI 纪律） | governance/ 组件 |
-| D7-8 | 对照实验 A/B + 社会效益量化（区间估算法） | EXPERIMENT_RESULTS.md |
+| D7-8 | 对照实验 A/B + 社会效益量化（区间估算法） | docs/archive/EXPERIMENT_RESULTS.md |
 | D9 | 反例压力测试（方案第十二章五问照抄落证） | STRESS_TEST.md |
 | D10 | 一致性复核 + 材料撰写启动 | — |
 

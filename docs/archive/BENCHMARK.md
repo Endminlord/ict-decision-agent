@@ -1,8 +1,8 @@
 # BENCHMARK：三条被证伪的假设 + 一条跑通的发现
 
-> 历史记录。本文说明当时的实验或设计；现行流程见[系统架构](docs/architecture.md)。
+> 历史记录。本文说明当时的实验或设计；现行流程见[系统架构](../architecture.md)。
 
-> 本页保留早期实验与统计口径。当前交付使用的数字、测量范围及复跑方法见[12 月实测](docs/december-validation.md)。
+> 本页保留早期实验与统计口径。当前交付使用的数字、测量范围及复跑方法见[12 月实测](../december-validation.md)。
 
 
 > 这份文档记录的不是「我们做成了什么」，而是**「我们试过什么、哪些被数据否掉了、哪些站得住」**。
@@ -88,7 +88,7 @@ python3 tools/policy-diffusion.py --topic "优化营商环境条例"
 python3 tools/policy-diffusion.py --topic "优化营商环境条例"
 
 # 2. 时间悖论（预期 69 条，逐条核对全是误报）
-python3 -c "..."   # 见 245-ict-retrieval-eval.md §6
+python3 -c "..."   # 见 [检索评测 §6](245-ict-retrieval-eval.md)
 
 # 3. 僵尸引用（预期 high 0 / medium 5,487）
 # 4. 数值冲突（预期 0 组）

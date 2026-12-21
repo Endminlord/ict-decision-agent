@@ -81,3 +81,5 @@ python3 -B -m unittest discover -s mcp/tests -p test_source_binding.py
 这些测试使用本地的样例和固定输入。要看 12 月另做了哪些实测、各用了什么数据，请读[验证记录](december-validation.md)。
 
 如果拿到的是比赛提交包，可以按[交付包复验说明](../release/december/README.md)运行对应的源码、知识库和 MCP 样例。
+
+现场演示可查[操作说明](使用说明书.md)、[演示问题卡](演示问题卡.md)和[预检与断网降级](演示预检与断网降级.md)。迁移时使用[契约说明](03-场景无关契约与迁移设计.md)与[改动清单模板](04-迁移改动清单模板.md)。

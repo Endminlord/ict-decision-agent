@@ -320,7 +320,7 @@ table(s, MARGIN_L, 1.72, 12.03, [
     ["全包完整性", "全部 OK（可逐条复跑）", "sha256sum -c MANIFEST.sha256"],
 ], col_ratios=[0.40, 0.24, 0.36], row_h=0.42, font_size=10.5)
 text(s, MARGIN_L, 5.15, 12.03, 1.0,
-     "复核命令.md 的 A–Z 段给出每条结论对应的单条命令与预期输出，评审可逐条验证。",
+     "docs/archive/复核命令.md 的 A–Z 段给出每条结论对应的单条命令与预期输出，评审可逐条验证。",
      font_size=12, color="text_body", C=C)
 footer(s, 11)
 

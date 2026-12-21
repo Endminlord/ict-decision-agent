@@ -107,7 +107,7 @@ else
     if [ -n "$cnt" ] && [ "$cnt" -gt 0 ] 2>/dev/null; then
       ok "索引 $label" "$cnt 块"
     else
-      bad "索引 $label" "不可查或为 0" "检查 $idx 是否存在（复核命令.md A 段）"
+      bad "索引 $label" "不可查或为 0" "检查 $idx 是否存在（docs/archive/复核命令.md A 段）"
     fi
   done
 fi
@@ -302,5 +302,5 @@ say ""
 say "若 ✗ 的是「模型通路」而其他全过 —— 现场断网，改走断网降级演示："
 say "  1) 本地演示闭环：cd 材料包 && python3 tools/cross-doc-demo.py --query \"<问题>\""
 say "  2) 检索 MCP 直调（:8793，三工具均为本地计算）"
-say "  3) 预录答案快照回放（见 演示预检与断网降级.md）"
+say "  3) 预录答案快照回放（见 docs/演示预检与断网降级.md）"
 exit 1

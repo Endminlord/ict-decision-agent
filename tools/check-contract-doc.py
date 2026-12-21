@@ -6,19 +6,19 @@
   python3 tools/check-contract-doc.py --self-test         # 自测：构造 5 个负对照，必须全部被抓到
 
 检查项（任一失败 => 退出码 1）：
-  A1 03-场景无关契约与迁移设计.md 存在且非空
+  A1 docs/03-场景无关契约与迁移设计.md 存在且非空
   A2 每套 MCP 的 L1 工具集合（mcp/*.json）== 对应 L2 声明集合（SKILL.md 的 allowed-tools）
   A3 03 文档覆盖全部 L1 工具名（两套合计）
   A4 03 文档里 L3（本体 schema 契约）的状态标记与 ontology/build.py 的实际存在性双向一致
      （既防「设计稿空喊已实现」，也防「实现之后文档仍标未实现」）
-  A5 04-迁移改动清单模板.md 含四项迁移指标（L1/L2/L3 改动行数、迁移工时、复用率）
+  A5 docs/04-迁移改动清单模板.md 含四项迁移指标（L1/L2/L3 改动行数、迁移工时、复用率）
   A6 每套 mcp/*.json 的 server_sha256 == 对应服务端脚本的实际 sha256
   A7 每套 mcp/*.json 记录了正确的 nexent_tool_id
 """
 import hashlib, json, os, re, shutil, sys, tempfile
 
-DOC3 = "03-场景无关契约与迁移设计.md"
-DOC4 = "04-迁移改动清单模板.md"
+DOC3 = "docs/03-场景无关契约与迁移设计.md"
+DOC4 = "docs/04-迁移改动清单模板.md"
 
 # 每套 = 一个自建 MCP 服务：描述文件 ↔ Skill 模板 ↔ 服务端脚本 ↔ 平台工具 id
 MCP_SPECS = [

@@ -5,7 +5,7 @@
   1. 图谱规模：模块 --stats 实测 vs key-numbers.md 声称
   2. 免疫账本：哈希链 verify 通过；观测台快照与账本笔数一致
   3. 门控：7 用例自检退出码 0
-  4. 宪法版本：constitution.json vs FEASIBILITY_MATRIX.md 标注一致
+  4. 宪法版本：constitution.json vs docs/archive/FEASIBILITY_MATRIX.md 标注一致
   5. 校准判据：evidence/rejection-calibration.md 存在且含 τ=0.8505
   6. 分层题库：X 层 25 题常量自洽（无 ES 依赖）
   7. 治理三件套文件在位（RIGOR/STRESS/EXPERIMENT）
@@ -76,7 +76,7 @@ def main():
     # 4 宪法版本一致
     try:
         ver = json.loads((BASE / "governance" / "constitution.json").read_text(encoding="utf-8"))["constitution"]["version"]
-        fm = (BASE / "FEASIBILITY_MATRIX.md").read_text(encoding="utf-8")
+        fm = (BASE / "docs/archive/FEASIBILITY_MATRIX.md").read_text(encoding="utf-8")
         add("宪法版本口径一致", ("v%s" % ver) in fm, "constitution v%s" % ver)
     except Exception as e:
         add("宪法版本口径一致", False, repr(e)[:80])
@@ -97,7 +97,7 @@ def main():
         add("X 层拒答题库=25", False, repr(e)[:80])
 
     # 7 治理三件套
-    for f in ("docs/RIGOR_MATRIX.md", "STRESS_TEST.md", "EXPERIMENT_RESULTS.md"):
+    for f in ("docs/RIGOR_MATRIX.md", "docs/archive/STRESS_TEST.md", "docs/archive/EXPERIMENT_RESULTS.md"):
         add("文件在位 %s" % f, (BASE / f).exists(), "" if (BASE / f).exists() else "缺失")
 
     ts = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")

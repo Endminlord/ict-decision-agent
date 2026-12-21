@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# verify-migration.sh — 轻量化迁移验证（对应 04-迁移改动清单模板.md §1）
+# verify-migration.sh — 轻量化迁移验证（对应 docs/04-迁移改动清单模板.md §1）
 #
 # 用法：
 #   bash tools/verify-migration.sh              # 默认跑 MIG-002（政务 → 先进制造）
@@ -206,7 +206,7 @@ print_sha
 printf '\n\033[1m汇总：%d 通过 / %d 失败\033[0m\n' "$PASS" "$FAIL"
 if [ "$FAIL" = "0" ]; then
   printf '\033[32m迁移 %s 验证通过。\033[0m\n' "$MIG"
-  printf '把上面的读数填进 04-迁移改动清单模板.md §1 的对应行。\n'
+  printf '把上面的读数填进 docs/04-迁移改动清单模板.md §1 的对应行。\n'
   exit 0
 else
   printf '\033[31m迁移 %s 有 %d 项未通过。\033[0m\n' "$MIG" "$FAIL"
