@@ -65,6 +65,6 @@ python3 -S -B ict-corpus-manufacturing-real/source_view.py \
 python3 -S -B -m unittest discover -s mcp/tests -p 'test_source_binding.py'
 ```
 
-第一条返回原始通知地址、文本位置 `[665, 688)` 和状态 `exact_in_bound_chunk`。第二条检查错文件、错位置和一条原句出现在多处等情形。制造业资料中，295 份文件里的 1,194 处原文区段可逐字唯一定位；可用同一个[来源回查工具](ict-corpus-manufacturing-real/README.md)继续检查。
+第一条返回原始通知地址、文本位置 `[665, 688)` 和状态 `exact_in_bound_chunk`。第二条检查错文件、错位置和一条原句出现在多处等情形。制造业资料中，295 份文件里的 1,194 处原文区段可逐字唯一定位；可用同一个[来源回查工具](ict-corpus-manufacturing-real/README.md)继续检查。 按发文字号找文件时，还可以用[原件文号核验](track2-mcp/diagnostics/literal-controls/confirm-number.md)区分确切编号、目录记录和相近材料。
 
 **继续阅读：** [离线运行与复核](docs/reproduce.md) · [12 月实测记录](docs/december-validation.md) · [历史资料](docs/archive/README.md)。代码采用 [Apache 2.0](LICENSE)，政策文件按原始来源引用。
