@@ -131,7 +131,7 @@ def _quote_anchor(text: str) -> str:
     # If an automatic lead sentence occurs twice, prefer a different continuous
     # sentence from the same material. No fallback outside this source or snippet.
     best = first = ""
-    for seg in re.split(r"[。；！？\\n\"“”‘’\\\\]+", cleaned):
+    for seg in re.split(r'[。；！？\r\n"“”‘’\\]+', cleaned):
         part = seg.strip(" ，,：:")
         if len(part) >= 24:
             candidate = part[:48]

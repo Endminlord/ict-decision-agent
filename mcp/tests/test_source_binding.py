@@ -93,6 +93,34 @@ class SourceBindingTests(unittest.TestCase):
         self.assertEqual(q["anchor"],unique[:-1])
         self.assertEqual(q["anchor_span"][0],len(OTHER)*2)
 
+    def check_trace_anchor(self, body, expected):
+        tool = S["retrieval_trace_source"]
+        trace = getattr(tool, "fn", tool)
+        with FastQuoteVerifier(str(self._single_record(body)), warmup=False) as verifier:
+            with (
+                patch.dict(trace.__globals__, {"_get_verifier": lambda: verifier}),
+                patch.object(S["core"], "http_get_json", side_effect=AssertionError("offline")) as http,
+            ):
+                result = trace("B-0000")
+            http.assert_not_called()
+        self.assertEqual(result["backend"], "track2_fast_lookup")
+        q = result["quote_verification"]
+        self.assertTrue(q["verified"])
+        self.assertEqual((q["doc_id"], q["corpus_chunk_id"], q["char_offset"]), ("B", "B-0000", 20))
+        self.assertEqual(q["anchor"], expected)
+        start = body.index(expected)
+        self.assertEqual(q["anchor_span"], [start, start + len(expected)])
+
+    def test_trace_preserves_lowercase_n_inside_words(self):
+        line = "Manufacturing quality checks are due by Friday."
+        self.check_trace_anchor(line, line)
+
+    def test_trace_selects_a_line_below_a_short_heading(self):
+        line = "Please keep all public records for thirty days."
+        for separator in ("\n", "\r\n", "\r", "\\", "。", "；", "“"):
+            with self.subTest(separator=separator):
+                self.check_trace_anchor("HEADER" + separator + line, line)
+
     def test_repeated_anchor_is_not_an_exact_location(self):
         self.assertEqual(self.result(3)["reason"],"anchor_location_unconfirmed")
 

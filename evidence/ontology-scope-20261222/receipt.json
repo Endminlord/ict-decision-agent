@@ -1,0 +1,514 @@
+{
+  "arms": {
+    "governance": {
+      "public_corpus": {
+        "adjacent_negation_target_screen_hits": 0,
+        "strict_auto_by_tested_relation": {
+          "amends": 26,
+          "cites": 458,
+          "repeals": 27
+        },
+        "strict_output_all": 822
+      },
+      "synthetic_checks": [
+        {
+          "actual_strict_high_auto": true,
+          "case": "affirm",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-0-0",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "negate",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-1",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-0-2",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-2",
+          "predicate": "cites",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-3",
+          "predicate": "cites",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-0-3",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "report",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-4",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "affirm",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-1-0",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "negate",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-1",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-1-2",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-2",
+          "predicate": "amends",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-3",
+          "predicate": "amends",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-1-3",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "report",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-4",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "affirm",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-2-0",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "negate",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-1",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-2-2",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-2",
+          "predicate": "repeals",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-3",
+          "predicate": "repeals",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-2-3",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "report",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-4",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        }
+      ],
+      "synthetic_confusion": {
+        "fp": 12,
+        "tp": 9
+      }
+    },
+    "manufacturing": {
+      "public_corpus": {
+        "adjacent_negation_target_screen_hits": 0,
+        "strict_auto_by_tested_relation": {
+          "amends": 26,
+          "cites": 527,
+          "repeals": 26
+        },
+        "strict_output_all": 765
+      },
+      "synthetic_checks": [
+        {
+          "actual_strict_high_auto": true,
+          "case": "affirm",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-0-0",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "negate",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-1",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-0-2",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-2",
+          "predicate": "cites",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-3",
+          "predicate": "cites",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-0-3",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "report",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-0-4",
+          "predicate": "cites",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "affirm",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-1-0",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "negate",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-1",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-1-2",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-2",
+          "predicate": "amends",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-3",
+          "predicate": "amends",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-1-3",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "report",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-1-4",
+          "predicate": "amends",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "affirm",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-2-0",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "negate",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-1",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-2-2",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ab",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-2",
+          "predicate": "repeals",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-3",
+          "predicate": "repeals",
+          "target": "示例设备检测细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "mixed_ba",
+          "expected_positive": true,
+          "fixture": "工程测试材料synthetic-2-3",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        },
+        {
+          "actual_strict_high_auto": true,
+          "case": "report",
+          "expected_positive": false,
+          "fixture": "工程测试材料synthetic-2-4",
+          "predicate": "repeals",
+          "target": "示例设备运行细则"
+        }
+      ],
+      "synthetic_confusion": {
+        "fp": 12,
+        "tp": 9
+      }
+    }
+  },
+  "fixture_count": 15,
+  "fixture_utf8_sha256": "f4580560770e473e1e3b7b20a857bf1b0c52d1918126e919422bcdf2d00cd7d7",
+  "fixtures": {
+    "工程测试材料synthetic-0-0": {
+      "case": "affirm",
+      "predicate": "cites",
+      "targets": {
+        "示例设备运行细则": true
+      },
+      "text": "本文件依据《示例设备运行细则》制订。"
+    },
+    "工程测试材料synthetic-0-1": {
+      "case": "negate",
+      "predicate": "cites",
+      "targets": {
+        "示例设备运行细则": false
+      },
+      "text": "本文件明确不依据《示例设备运行细则》制订。"
+    },
+    "工程测试材料synthetic-0-2": {
+      "case": "mixed_ab",
+      "predicate": "cites",
+      "targets": {
+        "示例设备检测细则": false,
+        "示例设备运行细则": true
+      },
+      "text": "本文件依据《示例设备运行细则》制订，但不依据《示例设备检测细则》制订。"
+    },
+    "工程测试材料synthetic-0-3": {
+      "case": "mixed_ba",
+      "predicate": "cites",
+      "targets": {
+        "示例设备检测细则": false,
+        "示例设备运行细则": true
+      },
+      "text": "本文件不依据《示例设备检测细则》制订，而依据《示例设备运行细则》制订。"
+    },
+    "工程测试材料synthetic-0-4": {
+      "case": "report",
+      "predicate": "cites",
+      "targets": {
+        "示例设备运行细则": false
+      },
+      "text": "本文件仅记录下述历史事实。《示例过渡调整规则》依据《示例设备运行细则》制订。"
+    },
+    "工程测试材料synthetic-1-0": {
+      "case": "affirm",
+      "predicate": "amends",
+      "targets": {
+        "示例设备运行细则": true
+      },
+      "text": "本文件修订《示例设备运行细则》。"
+    },
+    "工程测试材料synthetic-1-1": {
+      "case": "negate",
+      "predicate": "amends",
+      "targets": {
+        "示例设备运行细则": false
+      },
+      "text": "本文件明确不修订《示例设备运行细则》。"
+    },
+    "工程测试材料synthetic-1-2": {
+      "case": "mixed_ab",
+      "predicate": "amends",
+      "targets": {
+        "示例设备检测细则": false,
+        "示例设备运行细则": true
+      },
+      "text": "本文件修订《示例设备运行细则》，但不修订《示例设备检测细则》。"
+    },
+    "工程测试材料synthetic-1-3": {
+      "case": "mixed_ba",
+      "predicate": "amends",
+      "targets": {
+        "示例设备检测细则": false,
+        "示例设备运行细则": true
+      },
+      "text": "本文件不修订《示例设备检测细则》，而修订《示例设备运行细则》。"
+    },
+    "工程测试材料synthetic-1-4": {
+      "case": "report",
+      "predicate": "amends",
+      "targets": {
+        "示例设备运行细则": false
+      },
+      "text": "本文件仅记录下述历史事实。《示例过渡调整规则》修订《示例设备运行细则》。"
+    },
+    "工程测试材料synthetic-2-0": {
+      "case": "affirm",
+      "predicate": "repeals",
+      "targets": {
+        "示例设备运行细则": true
+      },
+      "text": "本文件废止《示例设备运行细则》。"
+    },
+    "工程测试材料synthetic-2-1": {
+      "case": "negate",
+      "predicate": "repeals",
+      "targets": {
+        "示例设备运行细则": false
+      },
+      "text": "本文件明确不废止《示例设备运行细则》。"
+    },
+    "工程测试材料synthetic-2-2": {
+      "case": "mixed_ab",
+      "predicate": "repeals",
+      "targets": {
+        "示例设备检测细则": false,
+        "示例设备运行细则": true
+      },
+      "text": "本文件废止《示例设备运行细则》，但不废止《示例设备检测细则》。"
+    },
+    "工程测试材料synthetic-2-3": {
+      "case": "mixed_ba",
+      "predicate": "repeals",
+      "targets": {
+        "示例设备检测细则": false,
+        "示例设备运行细则": true
+      },
+      "text": "本文件不废止《示例设备检测细则》，而废止《示例设备运行细则》。"
+    },
+    "工程测试材料synthetic-2-4": {
+      "case": "report",
+      "predicate": "repeals",
+      "targets": {
+        "示例设备运行细则": false
+      },
+      "text": "本文件仅记录下述历史事实。《示例过渡调整规则》废止《示例设备运行细则》。"
+    }
+  },
+  "git": "6a7d71ba9582a39dced69cc6ab783000fe41c94b",
+  "object_sha256": {
+    "ict-corpus-manufacturing-real/chunks.jsonl": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05",
+    "ontology/build.py": "987984612f418873b935a43c202f2b68ff8202be3a568432a141b07747e5481a",
+    "ontology/schema.json": "17a0455d47a877b660260c52515f4b1659cf1e642b8948ebec7a7a5780cb87b1",
+    "ontology/terms.governance.zh.json": "52976a35a69001656c1089be3567f92d3046d6886589a3cc89145dd7dd42aa10",
+    "ontology/terms.manufacturing.zh.json": "d601693475e9769f8fc5cd616bca41dd90df1f2d10241b3b7d16d06993a2f8f6"
+  },
+  "python": "3.10.12",
+  "scope": "closed benchmark of 15 authored diagnostic examples, 21 target assertions per domain dictionary; not independent holdout or prevalence; frozen real corpus totals and one narrow lexical screen separately reported"
+}

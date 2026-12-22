@@ -309,6 +309,37 @@ class Extractor:
             return nlen >= self._doc_weak_min_len
         return False
 
+    def _separate_action_clauses(self, sent, rx):
+        """Return clause spans where a different document carries an explicit action.
+
+        This is a review trigger, not an attempt to parse every multi-document list.
+        Mask book titles before considering punctuation and verbs, but retain offsets.
+        """
+        if not re.search(r"[，,：:]", sent):
+            return ()
+        titles = tuple(self.re_doc.finditer(sent))
+        if len(titles) < 2:
+            return ()
+        plain = self.re_doc.sub(lambda m: " " * len(m[0]), sent)
+        ends = [m.start() for m in re.finditer(r"[，,：:]", plain)] + [len(sent)]
+        clauses, start, j = [], 0, 0
+        for end in ends:
+            title_starts = []
+            while j < len(titles) and titles[j].start() < end:
+                title_starts.append(titles[j].start())
+                j += 1
+            if title_starts:
+                cue = rx.search(plain, start, end)
+                leads = bool(cue and cue.end() <= title_starts[0] and
+                             not sent[start:cue.start()].strip())
+                clauses.append((start, end, cue, leads))
+            start = end + 1
+        if len(clauses) < 2 or not any(cue for _, _, cue, _ in clauses):
+            return ()
+        other_action_leads = any(leads for _, _, _, leads in clauses)
+        return tuple((start, end) for start, end, cue, _ in clauses
+                     if not cue and (other_action_leads or self._re_any_verb.search(plain, start, end)))
+
     def doc_numbers_in(self, text):
         return [m.group(1).strip() for m in self.re_doc_no.finditer(text)]
 
@@ -346,7 +377,7 @@ class Extractor:
         out = []
 
         def emit(pred, obj, obj_type, conf, ev, off, method="rule", extra=None,
-                 tier="strict"):
+                 tier="strict", review_reason=None):
             rec = {
                 "subject": subject,
                 "subject_type": "Document",
@@ -363,6 +394,12 @@ class Extractor:
             }
             if extra:
                 rec.update(extra)
+            # Retain the candidate for review if its source block cannot be named.
+            if rec["review_status"] == "auto":
+                if not (base["chunk_id"] and base["doc_id"]):
+                    review_reason = "missing_source_id"
+                if review_reason:
+                    rec.update(review_status="pending", review_reason=review_reason)
             out.append(rec)
 
         # 1) & 2) 单遍抽取全文文档名并按句界切分（等价于逐句扫描 + 全块共现扫描）
@@ -432,6 +469,8 @@ class Extractor:
                     if not vm:
                         continue
                     vs, ve = vm.start(), vm.end()
+                    separate = (self._separate_action_clauses(sent, rx)
+                                if pred in ("amends", "repeals") and len(targets) > 1 else ())
                     for name, a, b in targets:
                         if name == subject or name in title:
                             continue
@@ -440,8 +479,14 @@ class Extractor:
                         bracketed = f"《{name}》" in sent or f"〈{name}〉" in sent
                         strong = bracketed and self.is_doc_name(name)
                         conf = "high" if strong else "medium"
-                        emit(pred, name, "Document", conf, text[lo:hi][:200], s_off + a,
-                             tier="strict" if strong else "loose")
+                        evidence = text[lo:hi][:200]
+                        # The capped quote must cover both the verb and the complete target.
+                        clipped = max(b, ve) + s_off > lo + len(evidence)
+                        reason = "clipped_relation_evidence" if clipped else None
+                        if not reason and strong and any(begin <= a < end for begin, end in separate):
+                            reason = "relation_cue_in_separate_clause"
+                        emit(pred, name, "Document", conf, evidence, s_off + a,
+                             tier="strict" if strong else "loose", review_reason=reason)
 
             used = {r["object"] for r in out}
             for name in chunk_hits:
@@ -798,7 +843,7 @@ def main():
     ap.add_argument("--terms", help="行业词表 json")
     ap.add_argument("--schema", help="schema json（默认同目录）")
     ap.add_argument("--limit", type=int, help="只处理前 N 块")
-    ap.add_argument("--pending-out", help="只写 medium/low（待人工确认）的 jsonl 路径")
+    ap.add_argument("--pending-out", help="只写 review_status=pending（待人工确认）的 jsonl 路径")
     ap.add_argument("--loose-out", help="弱证据层（块内共现/裸后缀/机构/概念）的 jsonl 路径")
     ap.add_argument("--report", help="统计写入的 json 路径")
     ap.add_argument("--workers", type=int, default=None, help="并行进程数（默认自动利用多核）")

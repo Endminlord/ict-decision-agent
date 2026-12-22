@@ -4,7 +4,11 @@
 test:
 	@python3 -B -m unittest discover -s tools/tests -p "test_*.py"
 	@python3 -m unittest discover -s mcp/tests -p "test_retrieval*.py"
-	@cd track2-mcp && for t in tests/test_*.py; do echo "== $$t"; python3 $$t || exit 1; done
+	@python3 -B -m unittest discover -s mcp/tests -p "test_source_binding.py"
+	@python3 -B ontology/test_review_provenance.py
+	@python3 -B ontology/test_clause_review.py
+	@python3 -I -B ict-corpus-manufacturing-real/examples/shanghai-2022/test_replay.py
+	@cd track2-mcp && export PYTHONPATH="$$PWD/src$${PYTHONPATH:+:$$PYTHONPATH}" && for t in tests/test_*.py; do echo "== $$t"; python3 "$$t" || exit 1; done
 
 eval:
 	python3 tools/eval-stratified.py

@@ -1,0 +1,155 @@
+{
+  "archive_checks": {
+    "1ff62d15acb6f637-0003": [
+      {
+        "quote": "推动出台《邮件快件安全检查管理办法》等部门规章，修订《邮件快件智能X射线安全检查设备技术要求》",
+        "resolution": {
+          "archive_text_sha256": "9563cccd10ebb49c9d82681051105ab2fc19cbd7bacbe3b09a29752738abfef6",
+          "chunk_id": "1ff62d15acb6f637-0003",
+          "doc_id": "1ff62d15acb6f637",
+          "quote_span": [
+            2629,
+            2676
+          ],
+          "quote_status": "exact_in_bound_chunk",
+          "raw_span": [
+            1988,
+            2810
+          ],
+          "source_url": "https://www.gov.cn/gongbao/2024/issue_11486/202407/content_6964536.html",
+          "status": "exact_chunk"
+        }
+      }
+    ],
+    "2f31afdc5acb1c4e-0003": [
+      {
+        "quote": "（保监厅发〔2016〕1号）同时废止",
+        "resolution": {
+          "archive_text_sha256": "6085bb5a998bd397ef2f390d1f3b3302ce9d3a162b3c2c29d8bec9a5d108c8bf",
+          "chunk_id": "2f31afdc5acb1c4e-0003",
+          "doc_id": "2f31afdc5acb1c4e",
+          "quote_span": [
+            2640,
+            2658
+          ],
+          "quote_status": "exact_in_bound_chunk",
+          "raw_span": [
+            2091,
+            2775
+          ],
+          "source_url": "https://www.gov.cn/zhengce/zhengceku/202307/content_6890400.htm",
+          "status": "exact_chunk"
+        }
+      }
+    ],
+    "45225ebce448d872-0000": [
+      {
+        "quote": "为贯彻落实《中华人民共和国慈善法》有关规定",
+        "resolution": {
+          "archive_text_sha256": "0f8a847b73ec0884fec1a41f61c081fc558f6ce1745a34829a668f4d7d5cd52a",
+          "chunk_id": "45225ebce448d872-0000",
+          "doc_id": "45225ebce448d872",
+          "quote_span": [
+            144,
+            165
+          ],
+          "quote_status": "exact_in_bound_chunk",
+          "raw_span": [
+            0,
+            840
+          ],
+          "source_url": "https://www.gov.cn/zhengce/zhengceku/202604/content_7067068.htm",
+          "status": "exact_chunk"
+        }
+      },
+      {
+        "quote": "对《公开募捐平台服务管理办法》（民发〔2016〕157号）进行了修订",
+        "resolution": {
+          "archive_text_sha256": "0f8a847b73ec0884fec1a41f61c081fc558f6ce1745a34829a668f4d7d5cd52a",
+          "chunk_id": "45225ebce448d872-0000",
+          "doc_id": "45225ebce448d872",
+          "quote_span": [
+            238,
+            272
+          ],
+          "quote_status": "exact_in_bound_chunk",
+          "raw_span": [
+            0,
+            840
+          ],
+          "source_url": "https://www.gov.cn/zhengce/zhengceku/202604/content_7067068.htm",
+          "status": "exact_chunk"
+        }
+      }
+    ]
+  },
+  "base_git": "6a7d71ba9582a39dced69cc6ab783000fe41c94b",
+  "candidate_overridden": true,
+  "checks": 6,
+  "cli_under_test_sha256": "ffb5db047603a4038fd5fa54ade8bf31c3b603268f46bf6575a841ad6f347b95",
+  "inputs_sha256": {
+    "ict-corpus-manufacturing-real/chunks.jsonl": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05",
+    "ict-corpus-manufacturing-real/docs.jsonl": "55269415ec4992df3cb5225fe3506317d7156062613053853fa8d5342ceca7e3",
+    "ict-corpus-manufacturing-real/source_view.py": "f148af6610ab1753a3b1e259e6b16039066a6d3c405a75cb89c3b2f05f5f83da",
+    "ontology/build.py": "987984612f418873b935a43c202f2b68ff8202be3a568432a141b07747e5481a",
+    "ontology/schema.json": "17a0455d47a877b660260c52515f4b1659cf1e642b8948ebec7a7a5780cb87b1",
+    "ontology/terms.manufacturing.zh.json": "d601693475e9769f8fc5cd616bca41dd90df1f2d10241b3b7d16d06993a2f8f6",
+    "tools/corpus-clean.py": "a946cb403a2ff2228c51ab2bfaebe8c638902e443ca6bf92db5c1bcf77f39eda"
+  },
+  "labels": "public development controls selected after observing frozen output, not independent blind scoring; no generated answer or model calls",
+  "official_cross_checked": {
+    "1ff62d15acb6f637-0003": "https://xxgk.mot.gov.cn/jigou/zhghs/202406/t20240607_4142138.html",
+    "45225ebce448d872-0000": "https://www.cac.gov.cn/2026-04/30/c_1779276538655621.htm"
+  },
+  "pass": 6,
+  "results": [
+    {
+      "chunk_id": "45225ebce448d872-0000",
+      "expected_auto": true,
+      "matched": true,
+      "observed_auto": true,
+      "predicate": "cites",
+      "target": "中华人民共和国慈善法"
+    },
+    {
+      "chunk_id": "45225ebce448d872-0000",
+      "expected_auto": false,
+      "matched": true,
+      "observed_auto": false,
+      "predicate": "amends",
+      "target": "中华人民共和国慈善法"
+    },
+    {
+      "chunk_id": "1ff62d15acb6f637-0003",
+      "expected_auto": false,
+      "matched": true,
+      "observed_auto": false,
+      "predicate": "amends",
+      "target": "邮件快件安全检查管理办法"
+    },
+    {
+      "chunk_id": "2f31afdc5acb1c4e-0003",
+      "expected_auto": true,
+      "matched": true,
+      "observed_auto": true,
+      "predicate": "repeals",
+      "target": "中国保监会关于印发〈个人税收优惠型健康保险业务管理暂行办法〉的通知"
+    },
+    {
+      "chunk_id": "2f31afdc5acb1c4e-0003",
+      "expected_auto": true,
+      "matched": true,
+      "observed_auto": true,
+      "predicate": "repeals",
+      "target": "中国保监会关于印发个人税收优惠型健康保险产品指引框架和示范条款的通知"
+    },
+    {
+      "chunk_id": "2f31afdc5acb1c4e-0003",
+      "expected_auto": true,
+      "matched": true,
+      "observed_auto": true,
+      "predicate": "repeals",
+      "target": "中国保监会办公厅关于开展个人税收优惠型健康保险业务有关事项的通知"
+    }
+  ]
+}
