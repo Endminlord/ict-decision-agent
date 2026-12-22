@@ -1,0 +1,175 @@
+{
+  "mode": "offline/strict/stdlib/one-worker/hashseed-0",
+  "sha256": {
+    "ontology/build.py": "f3d9223827b4e96e9f964ccb84ede04b15cb5518ee3e8fe248878cf26bdf7ef4",
+    "ontology/schema.json": "17a0455d47a877b660260c52515f4b1659cf1e642b8948ebec7a7a5780cb87b1",
+    "ontology/terms.governance.zh.json": "52976a35a69001656c1089be3567f92d3046d6886589a3cc89145dd7dd42aa10",
+    "ontology/terms.manufacturing.zh.json": "d601693475e9769f8fc5cd616bca41dd90df1f2d10241b3b7d16d06993a2f8f6",
+    "ontology/terms.finance.zh.json": "0d96f79a7260ba88795c754e9d42477574445214e7279a7fe9af5719edf6d863",
+    "ontology/terms.medical.zh.json": "b657b27f16b5439d15bf99e176acddf89af01cedeca13e42125ec25bd88cc7b4"
+  },
+  "cases": [
+    {
+      "domain": "manufacturing",
+      "input_path": "ict-corpus-manufacturing-real/chunks.jsonl",
+      "row_sha256_without_newline": "c9eebeebb76d1fd2c2ea37005708d228c6b96d1ac5d3a50b42b2095d3105cd1c",
+      "doc_id": "087a8329c1920a00",
+      "chunk_id": "087a8329c1920a00-0004",
+      "title": "工业和信息化部关于促进制造业产品和服务质量提升的实施意见__2019年第35号国务院公报_中国政府网",
+      "public_url_in_archive": "http://www.gov.cn/gongbao/content/2019/content_5462519.htm",
+      "source_archive": "ict-corpus-manufacturing-real/docs.jsonl",
+      "checks": [
+        {
+          "predicate": "cites",
+          "target": "原材料工业质量提升三年行动方案（2018-2020年）",
+          "quote": "深入实施《原材料工业质量提升三年行动方案（2018-2020年）》",
+          "input_span": [
+            191,
+            224
+          ],
+          "archive_span": [
+            2991,
+            3024
+          ],
+          "target_open_bracket_offset_in_input": 195,
+          "strict_review_status": {
+            "governance": "absent",
+            "manufacturing": "auto"
+          }
+        },
+        {
+          "predicate": "cites",
+          "target": "工业企业技术改造升级投资指南",
+          "quote": "按照《工业企业技术改造升级投资指南》规划",
+          "input_span": [
+            602,
+            622
+          ],
+          "archive_span": [
+            3402,
+            3422
+          ],
+          "target_open_bracket_offset_in_input": 604,
+          "strict_review_status": {
+            "governance": "auto",
+            "manufacturing": "auto"
+          }
+        },
+        {
+          "predicate": "cites",
+          "target": "关于开展消费品工业“三品”专项行动营造良好市场环境的若干意见",
+          "quote": "贯彻落实《关于开展消费品工业“三品”专项行动营造良好市场环境的若干意见》",
+          "input_span": [
+            694,
+            730
+          ],
+          "archive_span": [
+            3494,
+            3530
+          ],
+          "target_open_bracket_offset_in_input": 698,
+          "strict_review_status": {
+            "governance": "auto",
+            "manufacturing": "auto"
+          }
+        },
+        {
+          "predicate": "implements",
+          "target": "关于开展消费品工业“三品”专项行动营造良好市场环境的若干意见",
+          "quote": "贯彻落实《关于开展消费品工业“三品”专项行动营造良好市场环境的若干意见》",
+          "input_span": [
+            694,
+            730
+          ],
+          "archive_span": [
+            3494,
+            3530
+          ],
+          "target_open_bracket_offset_in_input": 698,
+          "strict_review_status": {
+            "governance": "auto",
+            "manufacturing": "absent"
+          }
+        }
+      ]
+    },
+    {
+      "domain": "finance",
+      "input_path": "evidence/finance-chunks.jsonl",
+      "row_sha256_without_newline": "6081d3f8371e556dd18c171f6b641bb82565124cba466aeee0bacf5d4fffad71",
+      "doc_id": "csrc-bdf4b21564dd",
+      "chunk_id": "csrc-bdf4b21564dd-0000",
+      "title": "2024年4月12日新闻发布会",
+      "public_url_in_archive": "https://www.csrc.gov.cn/csrc/c100029/c7473708/content.shtml",
+      "source_archive": "evidence/finance-chunks.jsonl",
+      "checks": [
+        {
+          "predicate": "cites",
+          "target": "证券法",
+          "quote": "2019年《证券法》修订，将程序化交易纳入规制范围，明确了法律依据",
+          "input_span": [
+            7955,
+            7988
+          ],
+          "archive_span": [
+            7955,
+            7988
+          ],
+          "target_open_bracket_offset_in_input": 7960,
+          "strict_review_status": {
+            "governance": "absent",
+            "finance": "auto"
+          }
+        },
+        {
+          "predicate": "amends",
+          "target": "上市规则",
+          "quote": "我们将会同交易所有序推进《上市规则》等的修订工作",
+          "input_span": [
+            3536,
+            3560
+          ],
+          "archive_span": [
+            3536,
+            3560
+          ],
+          "target_open_bracket_offset_in_input": 3548,
+          "strict_review_status": {
+            "governance": "absent",
+            "finance": "auto"
+          }
+        }
+      ]
+    },
+    {
+      "domain": "medical",
+      "input_path": "evidence/medical-chunks.jsonl",
+      "row_sha256_without_newline": "e430455c8aa977aec06cb4ce063d6d068831d6b0b09ab238dad1467c2b883d36",
+      "doc_id": "nhsa-002",
+      "chunk_id": null,
+      "title": "国新办推进医保高质量发展、更好服务中国式现代化建设有关情况新...",
+      "public_url_in_archive": "https://www.nhsa.gov.cn/art/2026/9/4/art_14_22007.html",
+      "source_archive": "evidence/medical-chunks.jsonl",
+      "checks": [
+        {
+          "predicate": "cites",
+          "target": "医疗保障法",
+          "quote": "健全医保法治体系，推进落实《医疗保障法》",
+          "input_span": [
+            1663,
+            1683
+          ],
+          "archive_span": [
+            1663,
+            1683
+          ],
+          "target_open_bracket_offset_in_input": 1676,
+          "strict_review_status": {
+            "governance": "absent",
+            "medical": "pending"
+          }
+        }
+      ]
+    }
+  ]
+}
