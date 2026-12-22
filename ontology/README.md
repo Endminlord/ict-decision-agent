@@ -14,6 +14,8 @@
 
 离线关系推理器 [reason.py](reason.py) 按置信度与审核状态筛选可建链的边。明确待审、拒绝或未知状态的候选留在原文件中，但不能进入结论链；未带状态的历史输入可继续回放，输出单列 `legacy_unmarked`。运行 `python3 -B ontology/test_reason_review.py` 可验证这些情况。对同一批 2,109 块制造业输入，严格候选总数仍为 765；此前关系推理纳入的 747 条引用记录经审核过滤后为 724 条。
 
+**分轮审核。** [review.py](review.py) 的 `--accept medium --limit 10` 只确认前 10 条中置信度为 medium 的候选。用 `--predicate`、`--confidence` 或 `--limit` 缩小批次时，`--sort suspicious` 决定先审谁，所有尚未决定的行按原输入顺序写入 `--defer`。每轮为确认、拒绝、待审结果分别指定新的输出文件，下一轮从上轮的待审文件继续。`--limit` 接受正整数。运行 `python3 -B ontology/test_review_scope.py` 可复验重复行、排序和分轮接续。
+
 ## 本目录的历史批次
 
 [prune-report.json](prune-report.json) 记录一次历史过滤实验，输入是 **202,553 条边**，报告所列两个完整判定文件为 `judged-subject-full.jsonl` 和 `judge-cache-object.jsonl`。仓库分发的同名 [triples-governance.jsonl](triples-governance.jsonl) 只有 **12,594 条记录**；两份完整判定输入没有随仓发布。要复算这份历史报告，须取得同一批次的三份完整输入。要在当前仓库验证程序，请使用公开制造业语料和离线命令。

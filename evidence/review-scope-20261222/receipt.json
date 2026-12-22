@@ -1,0 +1,250 @@
+{
+  "source_commit": "7e70bd1cefa7beb6ba2271d246b2b1ddbfd8ad9f",
+  "src_sha256": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05",
+  "terms_sha256": "d601693475e9769f8fc5cd616bca41dd90df1f2d10241b3b7d16d06993a2f8f6",
+  "loose_sha256": "893e6abee7ece1ba3df13a1d4249e9b2bcab07a4cf50668a2a7b7024b5fb3fed",
+  "loose_build_args": [
+    "--workers",
+    "1",
+    "PYTHONHASHSEED=0"
+  ],
+  "strict_count": 765,
+  "loose_count": 9061,
+  "condition": "all 9061 loose rows are pending; evaluated offline only, no user decisions",
+  "before_sha256": "157d6b49fc3ffa1963d0042930995796ab22bdf2247ad230d5310dc62c5fea15",
+  "after_sha256": "bc35002c1a61e446024ea6210afc244a46521c42dbb99532196883032bcc08b0",
+  "cases": {
+    "unfiltered": {
+      "before": {
+        "rc": 0,
+        "records": [
+          8438,
+          0,
+          623
+        ],
+        "bytes": [
+          9400751,
+          0,
+          704843
+        ],
+        "sha256": [
+          "d7b584eba27c15b6f1f4c556936cccd8affdaccda01727df7ae8c9afe2184dc0",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "814fc22d2381079d9b9b4b976a2bb9d32c57f3d9eb3db4382459fc2e7121b4f5"
+        ]
+      },
+      "after": {
+        "rc": 0,
+        "records": [
+          8438,
+          0,
+          623
+        ],
+        "bytes": [
+          9400751,
+          0,
+          704843
+        ],
+        "sha256": [
+          "d7b584eba27c15b6f1f4c556936cccd8affdaccda01727df7ae8c9afe2184dc0",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "814fc22d2381079d9b9b4b976a2bb9d32c57f3d9eb3db4382459fc2e7121b4f5"
+        ]
+      },
+      "order_occurrence_provenance_verified": true
+    },
+    "unfiltered_sort": {
+      "before": {
+        "rc": 0,
+        "records": [
+          8438,
+          0,
+          623
+        ],
+        "bytes": [
+          9400751,
+          0,
+          704843
+        ],
+        "sha256": [
+          "459a73fd9f8d0148407ef1e9d9cb113bd765d3f92dacd13b60f05a2bba686e1f",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "971768b185b55f88fed544b4370b073acadb9ceeaf9e7568e7fc3d681b9b3901"
+        ]
+      },
+      "after": {
+        "rc": 0,
+        "records": [
+          8438,
+          0,
+          623
+        ],
+        "bytes": [
+          9400751,
+          0,
+          704843
+        ],
+        "sha256": [
+          "459a73fd9f8d0148407ef1e9d9cb113bd765d3f92dacd13b60f05a2bba686e1f",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "971768b185b55f88fed544b4370b073acadb9ceeaf9e7568e7fc3d681b9b3901"
+        ]
+      },
+      "order_occurrence_provenance_verified": true
+    },
+    "limit10": {
+      "before": {
+        "rc": 0,
+        "records": [
+          10,
+          0,
+          0
+        ],
+        "bytes": [
+          9528,
+          0,
+          0
+        ],
+        "sha256": [
+          "9effacfde5eb0c05035bb946c6631d6048db7bf8cdb2cc330813d0ba75ea40c0",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      "after": {
+        "rc": 0,
+        "records": [
+          10,
+          0,
+          9051
+        ],
+        "bytes": [
+          9528,
+          0,
+          10079210
+        ],
+        "sha256": [
+          "9effacfde5eb0c05035bb946c6631d6048db7bf8cdb2cc330813d0ba75ea40c0",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "8bb6580633c9e83ba2a3434e0d76356ec44346abdf655419ee3bcaf6e613dfc2"
+        ]
+      },
+      "order_occurrence_provenance_verified": true
+    },
+    "combination": {
+      "before": {
+        "rc": 0,
+        "records": [
+          7,
+          0,
+          0
+        ],
+        "bytes": [
+          6305,
+          0,
+          0
+        ],
+        "sha256": [
+          "968b3a4941dc987ec2ff2c7fb06546c2379c35f965e055f275c58ff51a1e8c85",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        ]
+      },
+      "after": {
+        "rc": 0,
+        "records": [
+          7,
+          0,
+          9054
+        ],
+        "bytes": [
+          6305,
+          0,
+          10082427
+        ],
+        "sha256": [
+          "968b3a4941dc987ec2ff2c7fb06546c2379c35f965e055f275c58ff51a1e8c85",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "e774ed7419cded21d65ac1bebc1155d5f1969a62f81b2f7b4e6a002d37af4cc3"
+        ]
+      },
+      "order_occurrence_provenance_verified": true
+    },
+    "zero": {
+      "before": {
+        "rc": 0,
+        "records": [
+          8438,
+          0,
+          623
+        ],
+        "bytes": [
+          9400751,
+          0,
+          704843
+        ],
+        "sha256": [
+          "d7b584eba27c15b6f1f4c556936cccd8affdaccda01727df7ae8c9afe2184dc0",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "814fc22d2381079d9b9b4b976a2bb9d32c57f3d9eb3db4382459fc2e7121b4f5"
+        ]
+      },
+      "after": {
+        "rc": 2,
+        "records": [
+          null,
+          null,
+          null
+        ],
+        "bytes": [
+          null,
+          null,
+          null
+        ],
+        "sha256": [
+          null,
+          null,
+          null
+        ]
+      }
+    },
+    "negative": {
+      "before": {
+        "rc": 0,
+        "records": [
+          8437,
+          0,
+          623
+        ],
+        "bytes": [
+          9399816,
+          0,
+          704843
+        ],
+        "sha256": [
+          "a42c31fda9f80d6e01db635d1ac49518f18063926acbf08e70b16a32ee765c2c",
+          "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+          "814fc22d2381079d9b9b4b976a2bb9d32c57f3d9eb3db4382459fc2e7121b4f5"
+        ]
+      },
+      "after": {
+        "rc": 2,
+        "records": [
+          null,
+          null,
+          null
+        ],
+        "bytes": [
+          null,
+          null,
+          null
+        ],
+        "sha256": [
+          null,
+          null,
+          null
+        ]
+      }
+    }
+  }
+}

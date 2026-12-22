@@ -12,6 +12,7 @@ test:
 	@python3 -B ontology/test_clause_review.py
 	@python3 -B ontology/test_direct_negation_review.py
 	@python3 -B ontology/test_reason_review.py
+	@python3 -B ontology/test_review_scope.py
 	@python3 -I -B ict-corpus-manufacturing-real/examples/shanghai-2022/test_replay.py
 	@python3 -I -B ict-corpus-manufacturing-real/examples/shanghai-2022/test_track2_probe.py
 	@cd track2-mcp && export PYTHONPATH="$$PWD/src$${PYTHONPATH:+:$$PYTHONPATH}" && for t in tests/test_*.py; do echo "== $$t"; python3 "$$t" || exit 1; done

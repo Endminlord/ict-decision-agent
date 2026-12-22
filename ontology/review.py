@@ -145,11 +145,20 @@ def interactive(rows, confirmed_path, rejected_path, names=None):
     return len(acc), len(rej)
 
 
-def batch(rows, accept_conf, reject_conf, confirmed_path, rejected_path, defer_path):
-    """按置信度整批处理。没有显式列出的档位全部回写 pending（defer）。"""
+def batch(rows, accept_conf, reject_conf, confirmed_path, rejected_path, defer_path,
+          *, all_pending=None):
+    """只决定选中的记录。缩小范围时，待审余项按输入顺序保留。"""
     acc = [r for r in rows if r.get("confidence") in accept_conf]
     rej = [r for r in rows if r.get("confidence") in reject_conf]
-    defer = [r for r in rows if r.get("confidence") not in accept_conf | reject_conf]
+    if all_pending is None:
+        defer = [r for r in rows if r.get("confidence") not in accept_conf | reject_conf]
+        n_defer = len(defer)
+    else:
+        # load() creates a distinct object for each JSONL line; equal lines or
+        # shared chunk IDs remain distinct review occurrences.
+        decided = {id(r) for group in (acc, rej) for r in group}
+        defer = (r for r in all_pending if id(r) not in decided)
+        n_defer = len(all_pending) - len(decided)
     for r in acc:
         r["review_status"] = "confirmed"
     for r in rej:
@@ -159,8 +168,8 @@ def batch(rows, accept_conf, reject_conf, confirmed_path, rejected_path, defer_p
     dump(defer, defer_path)
     print(f"接受 {len(acc)} 条 → {confirmed_path}")
     print(f"拒绝 {len(rej)} 条 → {rejected_path}")
-    print(f"留待下轮 {len(defer)} 条 → {defer_path}")
-    return len(acc), len(rej), len(defer)
+    print(f"留待下轮 {n_defer} 条 → {defer_path}")
+    return len(acc), len(rej), n_defer
 
 
 def main():
@@ -176,19 +185,24 @@ def main():
     ap.add_argument("--confidence", choices=["medium", "low"], help="只看某一档")
     ap.add_argument("--sort", choices=["file", "suspicious"], default="file",
                     help="suspicious：最短 object + 最短证据排前面（最可疑的先看）")
-    ap.add_argument("--limit", type=int, help="只看前 N 条")
+    ap.add_argument("--limit", type=int, help="只看前 N 条（正整数；省略表示不限）")
     ap.add_argument("--doc-names", help="已知文档名清单（一行一个），用于标注 object 是否在语料里")
     ap.add_argument("--accept", choices=["medium", "low"], action="append", default=[],
                     help="整批接受某一档（可重复）")
     ap.add_argument("--reject", choices=["medium", "low"], action="append", default=[],
                     help="整批拒绝某一档（可重复）")
     a = ap.parse_args()
+    if a.limit is not None and a.limit <= 0:
+        ap.error("--limit 必须是正整数；未写入审核结果")
 
     p = Path(a.pending)
     if not p.exists():
         print(f"找不到 {p} —— 先跑 build.py --loose-out {p}（候选层不随包，约 200 MB）", file=sys.stderr)
         return 2
     rows = load(p)
+    scoped_batch = (not a.stats and (a.accept or a.reject)
+                    and (a.predicate or a.confidence or a.limit is not None))
+    all_pending = rows if scoped_batch else None
     if a.predicate:
         rows = [r for r in rows if r.get("predicate") == a.predicate]
     if a.confidence:
@@ -198,11 +212,17 @@ def main():
             obj = (r.get("object") or "")
             ev = ((r.get("provenance") or {}).get("evidence") or "")
             return (len(obj) >= 10) + (len(ev) >= 60), len(obj)
-        rows.sort(key=_susp)
+        if rows is all_pending:
+            rows = sorted(rows, key=_susp)
+        else:
+            rows.sort(key=_susp)
     if a.limit:
         rows = rows[:a.limit]
     if not rows:
-        print("pending 为空：闸门里没有待确认的候选。")
+        if all_pending:
+            print(f"本次筛选未选中候选，未写文件；原待审清单仍有 {len(all_pending)} 条。")
+        else:
+            print("pending 为空：闸门里没有待确认的候选。")
         return 0
     names = load_doc_names(a.doc_names)
     if a.stats:
@@ -213,7 +233,8 @@ def main():
         if overlap:
             print(f"--accept 与 --reject 同时列了 {overlap}", file=sys.stderr)
             return 2
-        batch(rows, set(a.accept), set(a.reject), a.confirmed, a.rejected, a.defer)
+        batch(rows, set(a.accept), set(a.reject), a.confirmed, a.rejected, a.defer,
+              all_pending=all_pending)
         return 0
     return 0 if interactive(rows, a.confirmed, a.rejected, names)[0] >= 0 else 1
 
