@@ -1,0 +1,157 @@
+{
+  "base": "4c9d1946849f3be6c4380b229afb73a9d3916a39",
+  "core_sha256": "be413f2294a90819934eb255b1faae0cd02f358037c1fe32470aeed76af03662",
+  "corpus_sha256": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05",
+  "documents": 489,
+  "chunks": 2109,
+  "multi_chunk_documents": 401,
+  "chunks_in_multi_chunk_docs": 2021,
+  "max_chunks_per_doc": 30,
+  "scope": "Actual hybrid_search, real archive IDs and text, injected descending scores; no online ES, model or semantic relevance labels. Alternative score pooling is diagnostic only.",
+  "results": {
+    "dense_duplicates": {
+      "baseline": [
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "chunk": "709cec496ff1f1fb-0000",
+          "dense_score": 0.86,
+          "fused": -0.764190925539755
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "chunk": "360558687cda37e4-0000",
+          "dense_score": 0.6,
+          "fused": -1.4836217786169852
+        },
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "chunk": "0fa8718fcc22f1a1-0000",
+          "dense_score": 0.95,
+          "fused": -2.0370301271379314
+        }
+      ],
+      "first_per_doc_reference": [
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "fused": -0.5151571687053293
+        },
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "fused": -0.764190925539755
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "fused": -1.4836217786169852
+        }
+      ]
+    },
+    "lex_duplicates": {
+      "baseline": [
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "chunk": "0fa8718fcc22f1a1-0000",
+          "dense_score": 0.0,
+          "fused": -1.5108410415951001
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "chunk": "360558687cda37e4-0000",
+          "dense_score": 0.0,
+          "fused": -1.8963863194682997
+        },
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "chunk": "709cec496ff1f1fb-0000",
+          "dense_score": 0.0,
+          "fused": -2.410446689965899
+        }
+      ],
+      "first_per_doc_reference": [
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "fused": -1.3823259489707005
+        },
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "fused": -1.5108410415951001
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "fused": -1.8963863194682997
+        }
+      ]
+    },
+    "both_duplicates": {
+      "baseline": [
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "chunk": "709cec496ff1f1fb-0000",
+          "dense_score": 0.86,
+          "fused": -0.174637615505654
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "chunk": "360558687cda37e4-0000",
+          "dense_score": 0.6,
+          "fused": -0.3800080980852849
+        },
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "chunk": "0fa8718fcc22f1a1-0000",
+          "dense_score": 0.95,
+          "fused": -0.5478711687330315
+        }
+      ],
+      "first_per_doc_reference": [
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "fused": 0.9740017896995705
+        },
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "fused": 0.8534831254895445
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "fused": -0.3800080980852849
+        }
+      ]
+    },
+    "unique_control": {
+      "baseline": [
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "chunk": "0fa8718fcc22f1a1-0000",
+          "dense_score": 0.95,
+          "fused": 0.7498893695072921
+        },
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "chunk": "709cec496ff1f1fb-0000",
+          "dense_score": 0.86,
+          "fused": 0.621344539452383
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "chunk": "360558687cda37e4-0000",
+          "dense_score": 0.6,
+          "fused": -1.371233908959676
+        }
+      ],
+      "first_per_doc_reference": [
+        {
+          "doc": "0fa8718fcc22f1a1.txt",
+          "fused": 0.7498893695072921
+        },
+        {
+          "doc": "709cec496ff1f1fb.txt",
+          "fused": 0.621344539452383
+        },
+        {
+          "doc": "360558687cda37e4.txt",
+          "fused": -1.371233908959676
+        }
+      ]
+    }
+  }
+}
