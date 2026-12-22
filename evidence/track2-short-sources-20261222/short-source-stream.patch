@@ -1,0 +1,76 @@
+diff --git a/track2-mcp/src/ict_track2_mcp/lookup.py b/track2-mcp/src/ict_track2_mcp/lookup.py
+index bc077c9..ad723c0 100644
+--- a/track2-mcp/src/ict_track2_mcp/lookup.py
++++ b/track2-mcp/src/ict_track2_mcp/lookup.py
+@@ -1738,7 +1738,13 @@ class Corpus:
+                         d = by_doc.setdefault(did, {"doc_id": did, "title": title, "date": date, "source": source, "chunks": 0})
+                         d["chunks"] += 1
+             else:
+-                for _rid, _cid, did, _off, title, date, source, _fl, zb in self._iter_all_sqlite_rows():
++                # Short normalized terms have no trigram postings. Stream only
++                # the five fields the existing ordered scan actually consumes.
++                rows = self._conn().execute(
++                    "SELECT d.doc_id, d.title, d.date, d.source, c.ztext "
++                    "FROM chunks c JOIN docs d ON c.doc_idx = d.doc_idx ORDER BY c.id"
++                )
++                for did, title, date, source, zb in rows:
+                     if did in by_doc and topic in title:
+                         continue
+                     if topic not in zlib.decompress(zb).decode("utf-8"):
+diff --git a/track2-mcp/tests/test_sqlite_short_sources.py b/track2-mcp/tests/test_sqlite_short_sources.py
+new file mode 100644
+index 0000000..c2f03f6
+--- /dev/null
++++ b/track2-mcp/tests/test_sqlite_short_sources.py
+@@ -0,0 +1,51 @@
++"""Regression: short topics count title/body hits once and preserve tie order."""
++import sqlite3
++import sys
++import tempfile
++import unittest
++import zlib
++from pathlib import Path
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
++from ict_track2_mcp.lookup import Corpus
++
++
++class ShortTopicTest(unittest.TestCase):
++    def test_literal_titles_and_ordered_bodies(self):
++        with tempfile.TemporaryDirectory() as tmp:
++            path = Path(tmp) / "tiny.db"
++            db = sqlite3.connect(path)
++            db.executescript("""
++                CREATE TABLE meta(k TEXT, v TEXT);
++                CREATE TABLE docs(doc_idx INTEGER PRIMARY KEY, doc_id TEXT,
++                    title TEXT, date TEXT, source TEXT, chunk_count INTEGER);
++                CREATE TABLE chunks(id INTEGER PRIMARY KEY, cid TEXT,
++                    doc_idx INTEGER, char_offset INTEGER, flags INTEGER, ztext BLOB);
++            """)
++            docs = [(1, "title", "AB\x00x", "2024", "甲", 2),
++                    (2, "body", "other", "2025", "", 2),
++                    (3, "unused", None, None, None, 1)]
++            db.executemany("INSERT INTO docs VALUES(?,?,?,?,?,?)", docs)
++            for rid, did, s in [(1, 2, "AB\x00x"), (2, 1, "AB\x00x"),
++                                (3, 2, "AB\x00x"), (4, 1, ""), (5, 3, "z")]:
++                db.execute("INSERT INTO chunks VALUES(?,?,?,?,?,?)",
++                           (rid, str(rid), did, 0, 0, zlib.compress(s.encode())))
++            db.commit()
++            db.close()
++            c = Corpus(str(path))
++            try:
++                for q in ("AB", "\x00x"):
++                    result = c.sources(q)
++                    self.assertEqual(result["matched_chunks"], 4)
++                    self.assertEqual(result["matched_docs"], 2)
++                    self.assertEqual([x["doc_id"] for x in result["documents"]],
++                                     ["title", "body"])
++                    self.assertEqual(result["by_year"], {"2024": 2, "2025": 2})
++                self.assertEqual(c.sources("ab")["matched_chunks"], 0)
++                self.assertEqual(c.sources("z")["matched_docs"], 1)
++            finally:
++                c.close()
++
++
++if __name__ == "__main__":
++    unittest.main()

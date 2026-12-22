@@ -1,0 +1,143 @@
+{
+  "python": "3.12.16",
+  "sqlite": "3.55.0",
+  "db_bytes": 20160512,
+  "method": "fresh readonly connection per call after init; OS cache warm; alternating AB/BA on CPU3; ms wall and Python peak bytes instrumented separately",
+  "queries": {
+    "制造": {
+      "a_ms": 26.23,
+      "b_ms": 26.8,
+      "a_peak": 1658903.0,
+      "b_peak": 144150.0,
+      "docs": 261,
+      "chunks": 803,
+      "hash": "78203b54cf4cd19019f10dc05f2757f2eb01445e7aec291015c0cdcf95652300"
+    },
+    "工业": {
+      "a_ms": 16.68,
+      "b_ms": 15.77,
+      "a_peak": 1753497.0,
+      "b_peak": 225860.0,
+      "docs": 411,
+      "chunks": 1592,
+      "hash": "25217c67728a5d6e652403591db5c814ac6afaa37d556bc66b2fddff59b8d914"
+    },
+    "智能": {
+      "a_ms": 34.94,
+      "b_ms": 33.59,
+      "a_peak": 1633016.0,
+      "b_peak": 119426.0,
+      "docs": 219,
+      "chunks": 573,
+      "hash": "d30e4447cb7e89a79d32c73a10440dcecda023058ae5a8837e4ab4289f0f7800"
+    },
+    "创新": {
+      "a_ms": 31.52,
+      "b_ms": 30.65,
+      "a_peak": 1647470.0,
+      "b_peak": 147465.0,
+      "docs": 283,
+      "chunks": 962,
+      "hash": "fbf34d7a5a3b48ff01c0bb3271a3c62a4a0058ec0accfd316a7acafcf0a281e0"
+    },
+    "国家": {
+      "a_ms": 24.77,
+      "b_ms": 23.66,
+      "a_peak": 1723757.0,
+      "b_peak": 227152.0,
+      "docs": 421,
+      "chunks": 1472,
+      "hash": "b42032fde281f8ab4ae8b2e0cd6e122066a1a1c1df2f115f8187fba8591aa816"
+    },
+    "工厂": {
+      "a_ms": 35.55,
+      "b_ms": 35.36,
+      "a_peak": 1579107.0,
+      "b_peak": 46283.0,
+      "docs": 71,
+      "chunks": 132,
+      "hash": "2f4eb71bc7d418c417c3e0bd8e4ce785c916699ab570d98f19e5fb9f41a79625"
+    },
+    "管理": {
+      "a_ms": 28.74,
+      "b_ms": 27.25,
+      "a_peak": 1702254.0,
+      "b_peak": 213428.0,
+      "docs": 390,
+      "chunks": 1281,
+      "hash": "5e9282069873ded93d57d0165d48abef6a340128a54dc5b0c675a023d99eca54"
+    },
+    "企业": {
+      "a_ms": 32.14,
+      "b_ms": 30.01,
+      "a_peak": 1678381.0,
+      "b_peak": 198973.0,
+      "docs": 379,
+      "chunks": 1441,
+      "hash": "02059b7940fd82863ba374702c3eed6d9dfe6ffa8a1e502498086909e10948d0"
+    },
+    "标准": {
+      "a_ms": 33.66,
+      "b_ms": 32.13,
+      "a_peak": 1633684.0,
+      "b_peak": 143356.0,
+      "docs": 271,
+      "chunks": 751,
+      "hash": "4340022f665fe7f2a538f42761100c8c714eba0fbad996211178dc3b80e4d5cd"
+    },
+    "5G": {
+      "a_ms": 32.27,
+      "b_ms": 30.87,
+      "a_peak": 1578097.0,
+      "b_peak": 44634.0,
+      "docs": 59,
+      "chunks": 138,
+      "hash": "4b384559ef3a6cfcb9732d6410b092b629a94eb9bf93f77ef0e4d6b47a737d32"
+    },
+    "“": {
+      "a_ms": 31.21,
+      "b_ms": 29.96,
+      "a_peak": 1670873.0,
+      "b_peak": 185856.0,
+      "docs": 353,
+      "chunks": 1155,
+      "hash": "66cb074f9720631b8fe86b9c9caa6a2272477791e1d9f125ceed1016f1ebecb8"
+    },
+    "龘龘": {
+      "a_ms": 32.9,
+      "b_ms": 31.31,
+      "a_peak": 1567264.0,
+      "b_peak": 26743.0,
+      "docs": 0,
+      "chunks": 0,
+      "hash": "e6749028525469b39559e75be4f319b73c12251071662c35b8856f2e2c219442"
+    },
+    "制造业": {
+      "a_ms": 4.37,
+      "b_ms": 4.4,
+      "a_peak": 817454.0,
+      "b_peak": 817454.0,
+      "docs": 189,
+      "chunks": 534,
+      "hash": "a500986cd3ba9e2dcb5de75ffc0d8c22ab6a151585316914fafd7d1fca8b6f99"
+    },
+    "智能制造": {
+      "a_ms": 1.88,
+      "b_ms": 1.89,
+      "a_peak": 213912.0,
+      "b_peak": 213912.0,
+      "docs": 71,
+      "chunks": 132,
+      "hash": "c9015e6d7c7b972c631a2d8dda7a2f10c050ef07233c719188ac4a00d2b0d3f8"
+    },
+    "": {
+      "a_ms": 0.16,
+      "b_ms": 0.17,
+      "a_peak": 83736.0,
+      "b_peak": 83736.0,
+      "docs": 489,
+      "chunks": 2109,
+      "hash": "e8a8fb867aac1c6a7bd2d572e4448f70f5c3215e64ae9c5ce8679bbeca8eaa3d"
+    }
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "制造": {
+    "zlib_decompress_calls": 1657,
+    "input_bytes_including_any_postings": 1820970,
+    "sql_trace_entry_count": 2
+  },
+  "工业": {
+    "zlib_decompress_calls": 857,
+    "input_bytes_including_any_postings": 958939,
+    "sql_trace_entry_count": 2
+  },
+  "智能": {
+    "zlib_decompress_calls": 2003,
+    "input_bytes_including_any_postings": 2203579,
+    "sql_trace_entry_count": 2
+  },
+  "创新": {
+    "zlib_decompress_calls": 2001,
+    "input_bytes_including_any_postings": 2194513,
+    "sql_trace_entry_count": 2
+  },
+  "国家": {
+    "zlib_decompress_calls": 1462,
+    "input_bytes_including_any_postings": 1610565,
+    "sql_trace_entry_count": 2
+  },
+  "工厂": {
+    "zlib_decompress_calls": 2107,
+    "input_bytes_including_any_postings": 2307928,
+    "sql_trace_entry_count": 2
+  },
+  "管理": {
+    "zlib_decompress_calls": 1693,
+    "input_bytes_including_any_postings": 1884580,
+    "sql_trace_entry_count": 2
+  },
+  "企业": {
+    "zlib_decompress_calls": 1898,
+    "input_bytes_including_any_postings": 2088924,
+    "sql_trace_entry_count": 2
+  },
+  "标准": {
+    "zlib_decompress_calls": 2083,
+    "input_bytes_including_any_postings": 2289352,
+    "sql_trace_entry_count": 2
+  },
+  "5G": {
+    "zlib_decompress_calls": 2094,
+    "input_bytes_including_any_postings": 2295518,
+    "sql_trace_entry_count": 2
+  },
+  "“": {
+    "zlib_decompress_calls": 1844,
+    "input_bytes_including_any_postings": 2017410,
+    "sql_trace_entry_count": 2
+  },
+  "龘龘": {
+    "zlib_decompress_calls": 2109,
+    "input_bytes_including_any_postings": 2310529,
+    "sql_trace_entry_count": 2
+  },
+  "制造业": {
+    "zlib_decompress_calls": 225,
+    "input_bytes_including_any_postings": 276973,
+    "sql_trace_entry_count": 9
+  },
+  "智能制造": {
+    "zlib_decompress_calls": 92,
+    "input_bytes_including_any_postings": 111232,
+    "sql_trace_entry_count": 15
+  },
+  "": {
+    "zlib_decompress_calls": 0,
+    "input_bytes_including_any_postings": 0,
+    "sql_trace_entry_count": 0
+  }
+}
