@@ -1738,7 +1738,13 @@ class Corpus:
                         d = by_doc.setdefault(did, {"doc_id": did, "title": title, "date": date, "source": source, "chunks": 0})
                         d["chunks"] += 1
             else:
-                for _rid, _cid, did, _off, title, date, source, _fl, zb in self._iter_all_sqlite_rows():
+                # Short normalized terms have no trigram postings. Stream only
+                # the five fields the existing ordered scan actually consumes.
+                rows = self._conn().execute(
+                    "SELECT d.doc_id, d.title, d.date, d.source, c.ztext "
+                    "FROM chunks c JOIN docs d ON c.doc_idx = d.doc_idx ORDER BY c.id"
+                )
+                for did, title, date, source, zb in rows:
                     if did in by_doc and topic in title:
                         continue
                     if topic not in zlib.decompress(zb).decode("utf-8"):
