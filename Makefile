@@ -6,6 +6,7 @@ test:
 	@python3 -m unittest discover -s mcp/tests -p "test_retrieval*.py"
 	@python3 -B -m unittest discover -s mcp/tests -p "test_source_binding.py"
 	@python3 -B -m unittest discover -s mcp/tests -p "test_trace_source_lookup_reuse.py"
+	@python3 -B -m unittest discover -s mcp/tests -p "test_corpus_stats_scope.py"
 	@python3 -B ontology/test_review_provenance.py
 	@python3 -B ontology/test_clause_review.py
 	@python3 -B ontology/test_direct_negation_review.py

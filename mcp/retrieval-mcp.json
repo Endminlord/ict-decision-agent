@@ -77,7 +77,7 @@
     },
     {
       "name": "retrieval_corpus_stats",
-      "description": "读取语料清洗记录、文本块与索引条目等可取得的统计；可按参数查询服务状态，缓存未命中时可能重新计数并保存本地清单。",
+      "description": "读取清洗记录、文本块与索引条目。默认检查服务；仅查本地数量请显式传 include_services=false。缓存未命中时可能保存本地清单。",
       "params": {
         "include_services": {
           "type": "bool",
@@ -85,16 +85,23 @@
         }
       },
       "returns": {
-        "indexed_docs": "int",
-        "cleaned_docs": "int",
-        "total_chunks": "int",
+        "indexed_docs": "int | null；仅开启服务检查时返回，查询失败时为 null",
+        "cleaned_docs": "int，可缺失；清洗文件记录数",
+        "total_chunks": "int，可缺失；文件计数缺失时可取当前 Track2 核验器覆盖数",
         "manifest_ms": "float",
         "track2_verifier": "dict",
         "embedding_service": {
-          "status": "string",
-          "model": "string",
-          "dim": "int"
-        }
+          "status": "string | null，仅开启服务检查时返回",
+          "model": "string | null，可缺失",
+          "dim": "int | null，可缺失"
+        },
+        "stats_source": {
+          "clean": "文件计数来源",
+          "chunks": "文件计数来源；missing 表示无块文件计数"
+        },
+        "checked_at": "本次检查的本地时间",
+        "index": "当前配置的 Elasticsearch 索引名",
+        "es_error": "str，仅索引查询异常时返回"
       },
       "nexent_tool_id": 40
     }
