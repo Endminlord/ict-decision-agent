@@ -1,6 +1,6 @@
 # 离线复现：从一句引文查回文件
 
-以下三个步骤可以单独运行。想与他人对照结果，先在仓库根目录运行 `git rev-parse HEAD`，把提交号和测试结果记在一起。若要复现交付当时的示例而不是检查当前工作树，直接用[冻结附件](../release/december/README.md)。先在 Linux 或 Windows 的 WSL 中进入仓库根目录；本次复跑使用 Python 3.10.12。在断网环境中只用 Python 标准库即可，无需账号、API 密钥、显卡或 Elasticsearch。在线问答的运行路径见[架构说明](architecture.md)。
+以下三个步骤可以单独运行。想与他人对照结果，先在仓库根目录运行 `git rev-parse HEAD`，把提交号和测试结果记在一起。若想从已打包的材料开始，可以用[公开离线小包](../release/december/README.md)。先在 Linux 或 Windows 的 WSL 中进入仓库根目录；本次复跑使用 Python 3.10.12。在断网环境中只用 Python 标准库即可，无需账号、API 密钥、显卡或 Elasticsearch。在线问答的运行路径见[架构说明](architecture.md)。
 
 ## 1. 查一条真的申报要求，再试一条错引
 
@@ -80,6 +80,6 @@ python3 -B -m unittest discover -s mcp/tests -p test_source_binding.py
 
 这些测试使用本地的样例和固定输入。要看 12 月另做了哪些实测、各用了什么数据，请读[验证记录](december-validation.md)。
 
-如果拿到的是比赛提交包，可以按[交付包复验说明](../release/december/README.md)运行对应的源码、知识库和 MCP 样例。
+如果手上是比赛提交包，请遵循包内的附件索引和各子包 README；本页及公开下载页的命令面向这里公布的源码和小包。
 
 现场演示可查[操作说明](使用说明书.md)、[演示问题卡](演示问题卡.md)和[预检与断网降级](演示预检与断网降级.md)。迁移时使用[契约说明](03-场景无关契约与迁移设计.md)与[改动清单模板](04-迁移改动清单模板.md)。
