@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "origin": "controlled",
+  "pack_sha256": "6af59961b8cc1a09bcdd857ba128e203eda05e6902d7e452efbdf7dbfed24d5a",
+  "pairs": 6,
+  "rollout": "HOLD",
+  "counts_are_query_pairs_except_summed_hit_counters": true,
+  "policies": {
+    "last": {
+      "identical_projected_json": 6,
+      "rank_order_changed": 0,
+      "removed_from_top_k": 0,
+      "common_fused_changed": 0,
+      "common_payload_changed": 0,
+      "rows_with_other_score_source": 3,
+      "common_winner_identity_changed": 0,
+      "top_k": 7
+    },
+    "first": {
+      "identical_projected_json": 4,
+      "rank_order_changed": 1,
+      "removed_from_top_k": 1,
+      "common_fused_changed": 1,
+      "common_payload_changed": 0,
+      "rows_with_other_score_source": 1,
+      "common_winner_identity_changed": 2,
+      "top_k": 7
+    },
+    "best": {
+      "identical_projected_json": 4,
+      "rank_order_changed": 1,
+      "removed_from_top_k": 1,
+      "common_fused_changed": 1,
+      "common_payload_changed": 0,
+      "rows_with_other_score_source": 2,
+      "common_winner_identity_changed": 2,
+      "top_k": 7
+    }
+  }
+}
