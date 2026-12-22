@@ -18,3 +18,5 @@ python3 -I -B track2-mcp/diagnostics/literal-controls/run.py > result.json
 ```
 
 脚本验证语料摘要、读取固定的 [24 个输入](cases.json)，直接调用 `Corpus.sources(q, top=10)`。逐例输出含实际匹配词、候选文档 ID、全库字面金标和候选内确认结果。[本次逐例输出](observed.json) 经两个独立进程重复运行，内容一致。公开脚本中的候选内字面确认用于对照；没有改动 Track2 现有搜索行为。
+
+完整发文字号需要核对同篇原件的文首编号时，可使用[按文号查档案原件](confirm-number.md)。

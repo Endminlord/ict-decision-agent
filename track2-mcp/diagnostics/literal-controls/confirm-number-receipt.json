@@ -1,0 +1,141 @@
+{
+  "base": "a25148a0f685845a9fe18ce9ccce19c3db103e08",
+  "archive_sha256": "55269415ec4992df3cb5225fe3506317d7156062613053853fa8d5342ceca7e3",
+  "cases_sha256": "3c7174c0050c1e3945db8f9466954c8aa45a34231216543851886891ed5a19da",
+  "archive_bytes": 4334944,
+  "archive_rows": 489,
+  "checks": [
+    {
+      "present": {
+        "status": "multiple_source_rows",
+        "number": "农办经〔2018〕3号",
+        "metadata_rows": 2,
+        "sources": [
+          {
+            "title": "关于开展农业产业化联合体支持政策创新试点工作的通知",
+            "url": "https://www.gov.cn/zhengce/zhengceku/2018-12/31/content_5441085.htm",
+            "basis": "document_heading",
+            "quote": "农办经〔2018〕3号",
+            "archive_span": [
+              26,
+              37
+            ]
+          },
+          {
+            "title": "农业部办公厅 国家农业综合开发办公室 中国农业银行办公室关于开展农业产业化联合体支持政策创新试点工作的通知",
+            "url": "https://www.gov.cn/zhengce/zhengceku/2018-12/31/content_5457532.htm",
+            "basis": "document_heading",
+            "quote": "农办经〔2018〕3号",
+            "archive_span": [
+              55,
+              66
+            ]
+          }
+        ]
+      },
+      "absent": {
+        "status": "not_in_archive_metadata",
+        "number": "农办经〔2018〕4号",
+        "metadata_rows": 0,
+        "sources": []
+      }
+    },
+    {
+      "present": {
+        "status": "source_confirmed",
+        "number": "工信厅信管〔2023〕66号",
+        "metadata_rows": 1,
+        "sources": [
+          {
+            "title": "工业和信息化部办公厅关于印发《“5G+工业互联网”融合应用先导区试点工作规则（暂行）》《“5G+工业互联网”融合应用先导区试点建设指南》的通知",
+            "url": "https://www.gov.cn/zhengce/zhengceku/202311/content_6916854.htm",
+            "basis": "document_heading",
+            "quote": "工信厅信管〔2023〕66号",
+            "archive_span": [
+              71,
+              85
+            ]
+          }
+        ]
+      },
+      "absent": {
+        "status": "not_in_archive_metadata",
+        "number": "工信厅信管〔2023〕67号",
+        "metadata_rows": 0,
+        "sources": []
+      }
+    },
+    {
+      "present": {
+        "status": "source_confirmed",
+        "number": "工信厅科〔2025〕71号",
+        "metadata_rows": 1,
+        "sources": [
+          {
+            "title": "工业和信息化部办公厅关于印发制造业中试标准体系建设指南（2025版）的通知",
+            "url": "https://www.gov.cn/zhengce/zhengceku/202512/content_7053131.htm",
+            "basis": "labelled_metadata",
+            "quote": "工信厅科〔2025〕71号",
+            "archive_span": [
+              1148,
+              1161
+            ]
+          }
+        ]
+      },
+      "absent": {
+        "status": "not_in_archive_metadata",
+        "number": "工信厅科〔2025〕72号",
+        "metadata_rows": 0,
+        "sources": []
+      }
+    },
+    {
+      "present": {
+        "status": "metadata_only",
+        "number": "工信厅联企业函〔2022〕208号",
+        "metadata_rows": 1,
+        "sources": []
+      },
+      "absent": {
+        "status": "not_in_archive_metadata",
+        "number": "工信厅联企业函〔2022〕209号",
+        "metadata_rows": 0,
+        "sources": []
+      }
+    },
+    {
+      "present": {
+        "status": "source_confirmed",
+        "number": "财税〔2018〕38号",
+        "metadata_rows": 1,
+        "sources": [
+          {
+            "title": "关于延续动漫产业增值税政策的通知",
+            "url": "https://www.gov.cn/zhengce/zhengceku/2018-12/31/content_5440028.htm",
+            "basis": "document_heading",
+            "quote": "财税〔2018〕38号",
+            "archive_span": [
+              17,
+              28
+            ]
+          }
+        ]
+      },
+      "absent": {
+        "status": "not_in_archive_metadata",
+        "number": "财税〔2018〕39号",
+        "metadata_rows": 0,
+        "sources": []
+      }
+    }
+  ],
+  "triage": {
+    "number_shape": 206,
+    "title_or_table": 130,
+    "metadata_only": 76
+  },
+  "tests": "7/7",
+  "unchanged_default_diagnostics_sha256": "9f9b5f2ef06a65386a388ac5c16a32a578a8cfabf5e448e094b1e5803467843e",
+  "patch_sha256": "72473f50494b43fd2d4cfeb9dd52204133eae34f58b88c733d51cb1610eead2a"
+}
