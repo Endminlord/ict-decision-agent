@@ -1,0 +1,17 @@
+{
+  "revision": "4c9d1946849f3be6c4380b229afb73a9d3916a39",
+  "frozen_query": "工业互联网、智能制造、工厂示范、产业转型、绿色低碳、数据互联、标准规范、申报材料、资金支持、重点项目、安全生产、设备更新、能源利用、质量管理、区域协同",
+  "frozen_text": "工业互联网、智能制造、工厂示范、产业转型、绿色低碳、数据互联、标准规范、申报材料、资金支持",
+  "count_per_term": 500,
+  "document_count": 1000,
+  "batch_sizes": [
+    24,
+    19
+  ],
+  "same_text_coverage": [
+    0.2416,
+    0.6271,
+    0.6271
+  ],
+  "scope": "injected successful exact counts; no live search, model or quality labels"
+}
