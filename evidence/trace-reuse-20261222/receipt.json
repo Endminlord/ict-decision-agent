@@ -1,0 +1,142 @@
+{
+  "base": "4c9d1946849f3be6c4380b229afb73a9d3916a39",
+  "server_sha256": {
+    "base": "3d804f1dbbe182753802e8645a2af2b26ea34fd55632aea368344ca0f0741462",
+    "candidate": "3da96c031d9ec7ec48684d6322562ca7ab043a68839b0b090621bf4ef8e65ce2"
+  },
+  "chunk_input_sha256": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05",
+  "sqlite_bytes": 20160512,
+  "fixed_ids_sha256": "294a2dd5c67e5a0e81f1cb5e33789053902f50a1441264bc84322697a01e4a56",
+  "semantics_sha256": "7c4e08e9fc92fdfd16438884d45634fb1a5da73473a5e76d48577dbf6ebe1db9",
+  "python": "3.12.16",
+  "sqlite": "3.55.0",
+  "sample_count": 160,
+  "paired_rounds": 16,
+  "phases": {
+    "first_pass": {
+      "base": {
+        "p50_us": 568.86,
+        "p95_us": 1107.243,
+        "median_batch_ms": 105.611,
+        "median_batch_cpu_ms": 105.495
+      },
+      "candidate": {
+        "p50_us": 567.697,
+        "p95_us": 1134.885,
+        "median_batch_ms": 104.25,
+        "median_batch_cpu_ms": 104.147
+      },
+      "candidate_faster_batches": 8,
+      "median_paired_wall_pct_saved": -0.08,
+      "paired_wall_ratio_range": [
+        0.6564,
+        1.3431
+      ],
+      "batches_ms": {
+        "base": [
+          91.894529,
+          139.938097,
+          137.67642,
+          107.165007,
+          105.550868,
+          124.937863,
+          113.430648,
+          88.254695,
+          89.740778,
+          105.671802,
+          90.224818,
+          129.820769,
+          91.871632,
+          127.88774,
+          87.43038,
+          89.813413
+        ],
+        "candidate": [
+          112.131033,
+          91.851353,
+          112.88139,
+          92.731104,
+          141.769319,
+          132.647432,
+          91.163451,
+          114.523721,
+          101.245165,
+          107.254194,
+          116.574521,
+          115.977833,
+          90.637404,
+          95.724257,
+          92.87129,
+          87.951123
+        ]
+      },
+      "unique_ids_by_verdict": {
+        "verified": 159,
+        "track2_not_verified": 1
+      }
+    },
+    "primed_repeat": {
+      "base": {
+        "p50_us": 156.394,
+        "p95_us": 274.021,
+        "median_batch_ms": 26.761,
+        "median_batch_cpu_ms": 26.858
+      },
+      "candidate": {
+        "p50_us": 132.133,
+        "p95_us": 226.39,
+        "median_batch_ms": 22.776,
+        "median_batch_cpu_ms": 22.842
+      },
+      "candidate_faster_batches": 14,
+      "median_paired_wall_pct_saved": 15.16,
+      "paired_wall_ratio_range": [
+        0.5948,
+        1.3368
+      ],
+      "batches_ms": {
+        "base": [
+          24.551204,
+          24.55181,
+          25.008806,
+          24.52227,
+          25.698061,
+          29.621108,
+          38.047322,
+          28.359274,
+          27.230859,
+          28.351365,
+          26.695636,
+          25.851259,
+          26.338665,
+          26.827024,
+          40.257304,
+          30.737636
+        ],
+        "candidate": [
+          27.425943,
+          21.736853,
+          20.710348,
+          20.940216,
+          21.661235,
+          21.335101,
+          22.630806,
+          23.585903,
+          36.401736,
+          21.690374,
+          23.078733,
+          22.150246,
+          22.920477,
+          22.948388,
+          26.133332,
+          24.179649
+        ]
+      },
+      "unique_ids_by_verdict": {
+        "verified": 159,
+        "track2_not_verified": 1
+      }
+    }
+  },
+  "scope": "offline trace_source body; fixed 2,109-chunk SQLite, single process/one request at a time. Each arm opens a fresh connection, OS cache warmed beforehand. First pass is cold app cache; primed repeat gets one identical pass immediately beforehand. Identical complete responses except two latency fields. No HTTP, ES, model, production throughput, or RSS measurement."
+}

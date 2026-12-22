@@ -6,7 +6,7 @@
   "enabled": true,
   "framework": "fastmcp 2.14.7",
   "server_file": "retrieval-mcp-server.py",
-  "server_sha256": "3d804f1dbbe182753802e8645a2af2b26ea34fd55632aea368344ca0f0741462",
+  "server_sha256": "3da96c031d9ec7ec48684d6322562ca7ab043a68839b0b090621bf4ef8e65ce2",
   "run": "FastMCP 提供 Streamable HTTP；接入方须核实网络范围、依赖与配置。本地离线样例不必启动这个服务。",
   "tools": [
     {

@@ -1,0 +1,16 @@
+{
+  "commit": "4c9d1946849f3be6c4380b229afb73a9d3916a39",
+  "scope": "G metric is endpoint recall by design; label perturbation evaluates predicate sensitivity only. Graph membership is not independently verified semantic correctness.",
+  "questions": 25,
+  "labels": 48,
+  "original": {
+    "G_passed": 25,
+    "exact_graph_labels": 48,
+    "exact_graph_label_plus_chunk_id": 48
+  },
+  "predicate_mutation": {
+    "G_passed": 25,
+    "exact_graph_labels": 0,
+    "exact_graph_label_plus_chunk_id": 0
+  }
+}

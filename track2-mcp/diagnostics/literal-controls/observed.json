@@ -1,0 +1,480 @@
+{
+  "base": "4c9d194",
+  "public_chunks": 2109,
+  "summary": {
+    "number": {
+      "positive": 6,
+      "positive_found_top10": 6,
+      "positive_literal_confirmed": 6,
+      "negative": 6,
+      "negative_with_candidates": 6,
+      "negative_literal_confirmed": 0
+    },
+    "title": {
+      "positive": 6,
+      "positive_found_top10": 6,
+      "positive_literal_confirmed": 6,
+      "negative": 6,
+      "negative_with_candidates": 6,
+      "negative_literal_confirmed": 0
+    }
+  },
+  "distinct_queries": {
+    "positive": 11,
+    "positive_found_top10": 11,
+    "positive_literal_confirmed": 11,
+    "negative": 11,
+    "negative_with_candidates": 11,
+    "negative_literal_confirmed": 0
+  },
+  "cases": [
+    {
+      "case": "number-1",
+      "label": "present",
+      "query": "工信厅信管〔2023〕66号",
+      "matched_by": "工信厅信管〔2023〕66号",
+      "matched_docs": 1,
+      "top10": [
+        "7bebd8985ec5eb57"
+      ],
+      "literal_gold": [
+        "7bebd8985ec5eb57"
+      ],
+      "literal_in_candidates": [
+        "7bebd8985ec5eb57"
+      ]
+    },
+    {
+      "case": "number-1",
+      "label": "absent",
+      "query": "工信厅信管〔2023〕67号",
+      "matched_by": "〔2023〕",
+      "matched_docs": 32,
+      "top10": [
+        "bfc4ccc61e5c24ce",
+        "432973735c8bf8d5",
+        "e3c3588a1ba2cfe8",
+        "aeea6375478fa65f",
+        "00cd5c4a648bb9b3",
+        "1c70540ee0c0a4c5",
+        "cae72639fd199eeb",
+        "db3fa01c5ce78e79",
+        "e95cd8566c08a66d",
+        "51277d3df6d1df83"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "number-2",
+      "label": "present",
+      "query": "农办经〔2018〕3号",
+      "matched_by": "农办经〔2018〕3号",
+      "matched_docs": 2,
+      "top10": [
+        "9f0f752b975b422e",
+        "1386f07886e66cbc"
+      ],
+      "literal_gold": [
+        "1386f07886e66cbc",
+        "9f0f752b975b422e"
+      ],
+      "literal_in_candidates": [
+        "9f0f752b975b422e",
+        "1386f07886e66cbc"
+      ]
+    },
+    {
+      "case": "number-2",
+      "label": "absent",
+      "query": "农办经〔2018〕4号",
+      "matched_by": "〔2018〕",
+      "matched_docs": 23,
+      "top10": [
+        "6a1626b9cbb14413",
+        "14cb3b7123d777c4",
+        "146cbd1687beab9d",
+        "d7772af2b4d0a8c1",
+        "9f0f752b975b422e",
+        "dc2bedbfb7bca0f7",
+        "e1da7c80d9f912de",
+        "9b2828bc72c59d75",
+        "85c8ac412418518d",
+        "69d34f12f2063c14"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "number-3",
+      "label": "present",
+      "query": "农办经〔2018〕3号",
+      "matched_by": "农办经〔2018〕3号",
+      "matched_docs": 2,
+      "top10": [
+        "9f0f752b975b422e",
+        "1386f07886e66cbc"
+      ],
+      "literal_gold": [
+        "1386f07886e66cbc",
+        "9f0f752b975b422e"
+      ],
+      "literal_in_candidates": [
+        "9f0f752b975b422e",
+        "1386f07886e66cbc"
+      ]
+    },
+    {
+      "case": "number-3",
+      "label": "absent",
+      "query": "农办经〔2018〕4号",
+      "matched_by": "〔2018〕",
+      "matched_docs": 23,
+      "top10": [
+        "6a1626b9cbb14413",
+        "14cb3b7123d777c4",
+        "146cbd1687beab9d",
+        "d7772af2b4d0a8c1",
+        "9f0f752b975b422e",
+        "dc2bedbfb7bca0f7",
+        "e1da7c80d9f912de",
+        "9b2828bc72c59d75",
+        "85c8ac412418518d",
+        "69d34f12f2063c14"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "number-4",
+      "label": "present",
+      "query": "财税〔2018〕38号",
+      "matched_by": "财税〔2018〕38号",
+      "matched_docs": 1,
+      "top10": [
+        "6c8c23160c9a92b7"
+      ],
+      "literal_gold": [
+        "6c8c23160c9a92b7"
+      ],
+      "literal_in_candidates": [
+        "6c8c23160c9a92b7"
+      ]
+    },
+    {
+      "case": "number-4",
+      "label": "absent",
+      "query": "财税〔2018〕39号",
+      "matched_by": "〔2018〕",
+      "matched_docs": 23,
+      "top10": [
+        "6a1626b9cbb14413",
+        "14cb3b7123d777c4",
+        "146cbd1687beab9d",
+        "d7772af2b4d0a8c1",
+        "9f0f752b975b422e",
+        "dc2bedbfb7bca0f7",
+        "e1da7c80d9f912de",
+        "9b2828bc72c59d75",
+        "85c8ac412418518d",
+        "69d34f12f2063c14"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "number-5",
+      "label": "present",
+      "query": "工信厅联企业函〔2022〕208号",
+      "matched_by": "工信厅联企业函〔2022〕208号",
+      "matched_docs": 1,
+      "top10": [
+        "70d536a410687414"
+      ],
+      "literal_gold": [
+        "70d536a410687414"
+      ],
+      "literal_in_candidates": [
+        "70d536a410687414"
+      ]
+    },
+    {
+      "case": "number-5",
+      "label": "absent",
+      "query": "工信厅联企业函〔2022〕209号",
+      "matched_by": "〔2022〕",
+      "matched_docs": 24,
+      "top10": [
+        "2e742be9f0f67ce1",
+        "5cdb6d8af7fa3e1d",
+        "05c532d0fb5cfc4a",
+        "34acb257e13f42c1",
+        "e60f3d73d68d2781",
+        "de02afa4aa3ad787",
+        "3d7c0cad06bb193e",
+        "2f152c04da4afb9c",
+        "9721876796f3319d",
+        "452b86b42c054a0f"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "number-6",
+      "label": "present",
+      "query": "工信厅科〔2025〕71号",
+      "matched_by": "工信厅科〔2025〕71号",
+      "matched_docs": 1,
+      "top10": [
+        "406486d9a66383a6"
+      ],
+      "literal_gold": [
+        "406486d9a66383a6"
+      ],
+      "literal_in_candidates": [
+        "406486d9a66383a6"
+      ]
+    },
+    {
+      "case": "number-6",
+      "label": "absent",
+      "query": "工信厅科〔2025〕72号",
+      "matched_by": "〔2025〕",
+      "matched_docs": 39,
+      "top10": [
+        "406486d9a66383a6",
+        "711502150a8fc5e7",
+        "e575e491e7ba870d",
+        "e94400d2303ae47c",
+        "113b58a3e31ab828",
+        "7d86af0062246121",
+        "6ee83fe58d39aa7d",
+        "533545711bbdf285",
+        "5fd3ba3c744323f5",
+        "c3eea606664b513a"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "title-1",
+      "label": "present",
+      "query": "《机械工业数字化转型实施方案（2025—2030）》解读",
+      "matched_by": "机械工业数字化转型实施方案（2025—2030",
+      "matched_docs": 1,
+      "top10": [
+        "be6f2394ba3f5191"
+      ],
+      "literal_gold": [
+        "be6f2394ba3f5191"
+      ],
+      "literal_in_candidates": [
+        "be6f2394ba3f5191"
+      ]
+    },
+    {
+      "case": "title-1",
+      "label": "absent",
+      "query": "《机械工业数字化转型实施方案（2026—2030）》解读",
+      "matched_by": "（2026—20",
+      "matched_docs": 14,
+      "top10": [
+        "cb50bda7906464aa",
+        "2e2a583349ff0adc",
+        "8babd6409b08928d",
+        "b8c47e5c7f4546f3",
+        "3e6fe8d801d5ad8c",
+        "fc3c93f0971ad3eb",
+        "9d06fda49407715b",
+        "fdbfaee1c4a0c99b",
+        "20083c91ae790710",
+        "d89561d8da789ebd"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "title-2",
+      "label": "present",
+      "query": "两部门关于印发国家智能制造标准体系建设指南（2024版）的通知",
+      "matched_by": "2024版",
+      "matched_docs": 2,
+      "top10": [
+        "533545711bbdf285",
+        "090c4d64227278c1"
+      ],
+      "literal_gold": [
+        "533545711bbdf285"
+      ],
+      "literal_in_candidates": [
+        "533545711bbdf285"
+      ]
+    },
+    {
+      "case": "title-2",
+      "label": "absent",
+      "query": "两部门关于印发国家智能制造标准体系建设指南（2025版）的通知",
+      "matched_by": "2025版",
+      "matched_docs": 4,
+      "top10": [
+        "406486d9a66383a6",
+        "c3eea606664b513a",
+        "b45c3360207ebce2",
+        "7b34335c2183e306"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "title-3",
+      "label": "present",
+      "query": "《数字化助力消费品工业“三品”行动方案（2022－2025年）》解读_政策解读_中国政府网",
+      "matched_by": "数字化助力消费品工业“三品”行动方案（2022－2025年",
+      "matched_docs": 3,
+      "top10": [
+        "c2d771427c981d74",
+        "1dd183b886a09efa",
+        "9387cac8cef2f63f"
+      ],
+      "literal_gold": [
+        "c2d771427c981d74"
+      ],
+      "literal_in_candidates": [
+        "c2d771427c981d74"
+      ]
+    },
+    {
+      "case": "title-3",
+      "label": "absent",
+      "query": "《数字化助力消费品工业“三品”行动方案（2023－2025年）》解读_政策解读_中国政府网",
+      "matched_by": "解读_政策解读_",
+      "matched_docs": 10,
+      "top10": [
+        "e1a2a4b4b4af0b38",
+        "0a1ff0b6fae8c73b",
+        "2fc2afaa4479256f",
+        "2628b0280ca2b61c",
+        "c2d771427c981d74",
+        "2821af79197973ef",
+        "00fd8f0a7a2418a2",
+        "ae56dd438b48226f",
+        "30e9b2a3bcad1673",
+        "de1a2bba65c179fc"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "title-4",
+      "label": "present",
+      "query": "工业和信息化部等九部门关于印发《推动物联网产业创新发展行动方案（2026—2028年）》的通知",
+      "matched_by": "推动物联网产业创新发展行动方案（2026—2028年",
+      "matched_docs": 1,
+      "top10": [
+        "b0f0f58494de752f"
+      ],
+      "literal_gold": [
+        "b0f0f58494de752f"
+      ],
+      "literal_in_candidates": [
+        "b0f0f58494de752f"
+      ]
+    },
+    {
+      "case": "title-4",
+      "label": "absent",
+      "query": "工业和信息化部等九部门关于印发《推动物联网产业创新发展行动方案（2027—2028年）》的通知",
+      "matched_by": "行动方案（202",
+      "matched_docs": 20,
+      "top10": [
+        "b8c47e5c7f4546f3",
+        "3e6fe8d801d5ad8c",
+        "c2d771427c981d74",
+        "4102bfe1c9927a06",
+        "20083c91ae790710",
+        "9387cac8cef2f63f",
+        "d89561d8da789ebd",
+        "f3e2d88a519e4300",
+        "3a6f2f863e6fe03f",
+        "e9fcb62a9d35cb10"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "title-5",
+      "label": "present",
+      "query": "工业和信息化部有关负责人就《汽车行业稳增长工作方案（2025—2026年）》答记者问",
+      "matched_by": "汽车行业稳增长工作方案（2025—2026年",
+      "matched_docs": 2,
+      "top10": [
+        "24a76fb5eba562a3",
+        "4f9edfd609fc8b1b"
+      ],
+      "literal_gold": [
+        "24a76fb5eba562a3"
+      ],
+      "literal_in_candidates": [
+        "24a76fb5eba562a3"
+      ]
+    },
+    {
+      "case": "title-5",
+      "label": "absent",
+      "query": "工业和信息化部有关负责人就《汽车行业稳增长工作方案（2026—2026年）》答记者问",
+      "matched_by": "（2026—20",
+      "matched_docs": 14,
+      "top10": [
+        "cb50bda7906464aa",
+        "2e2a583349ff0adc",
+        "8babd6409b08928d",
+        "b8c47e5c7f4546f3",
+        "3e6fe8d801d5ad8c",
+        "fc3c93f0971ad3eb",
+        "9d06fda49407715b",
+        "fdbfaee1c4a0c99b",
+        "20083c91ae790710",
+        "d89561d8da789ebd"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    },
+    {
+      "case": "title-6",
+      "label": "present",
+      "query": "工业和信息化部办公厅关于组织申报2023年跨行业跨领域工业互联网平台的通知",
+      "matched_by": "工业和信息化部办公厅关于组织申报2023年跨行业跨领域工业互联网平台的通知",
+      "matched_docs": 1,
+      "top10": [
+        "6df4db2fc42c6bc0"
+      ],
+      "literal_gold": [
+        "6df4db2fc42c6bc0"
+      ],
+      "literal_in_candidates": [
+        "6df4db2fc42c6bc0"
+      ]
+    },
+    {
+      "case": "title-6",
+      "label": "absent",
+      "query": "工业和信息化部办公厅关于组织申报2024年跨行业跨领域工业互联网平台的通知",
+      "matched_by": "工业和信息化部办",
+      "matched_docs": 70,
+      "top10": [
+        "e1a2a4b4b4af0b38",
+        "32402eeb45fa18d1",
+        "f40042a83f2c495b",
+        "0bdcf5825f2d7763",
+        "1675118d92f7bc01",
+        "f1ef47ff84a550e1",
+        "eac9654623f5cec7",
+        "b45c3360207ebce2",
+        "c5c4fdad31381213",
+        "949575e4082f73e8"
+      ],
+      "literal_gold": [],
+      "literal_in_candidates": []
+    }
+  ]
+}

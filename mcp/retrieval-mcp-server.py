@@ -223,7 +223,7 @@ def _enrich_graph_ring_content(ring: dict, verifier) -> None:
         return
 
 
-def _verify_ring_with_track2(ring: dict, verifier) -> dict:
+def _verify_ring_with_track2(ring: dict, verifier, *, looked_up_record: dict | None = None) -> dict:
     """全库检索提供风险信号；确定出处必须在目标块找到连续原句。"""
     t0 = time.perf_counter()
     out = {"available": verifier is not None, "verified": False, "source_bound": False,
@@ -260,7 +260,10 @@ def _verify_ring_with_track2(ring: dict, verifier) -> dict:
             if not cid:
                 out["reason"] = "chunk_unconfirmed"
                 return ring
-        rec = _as_dict(verifier.lookup_dict(cid, include_text=True))
+        # Only the local trace fast path supplies the record it just read on this call.
+        # Other callers still look it up; both paths perform the identical binding/risk checks.
+        rec = (looked_up_record if looked_up_record is not None else
+               _as_dict(verifier.lookup_dict(cid, include_text=True)))
         text = rec.get("text") or ""
         issue = _record_issue(ring, rec, cid)
         if not issue and graph:
@@ -444,7 +447,8 @@ def retrieval_trace_source(chunk_id: str) -> dict:
                     "content": text,
                     "backend": "track2_fast_lookup",
                 }
-                _verify_ring_with_track2(out, verifier)
+                _verify_ring_with_track2(out, verifier,
+                                         looked_up_record=rec if rec.get("chunk_id") == cid else None)
                 out["elapsed_ms"] = round((time.perf_counter() - t0) * 1000, 2)
                 return out
         except Exception:
