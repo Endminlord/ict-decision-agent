@@ -185,6 +185,19 @@ class Extractor:
         if terms.get("impl_verbs"):
             self.verbs["implements"] = terms["impl_verbs"]
         self.re_verbs = {k: re.compile("|".join(re.escape(v) for v in vs)) for k, vs in self.verbs.items()}
+        # Match only a negated action directly adjacent to the cited title.
+        # The action vocabulary itself stays in the selected domain's terms.
+        self._negated_action = {}
+        if terms.get("language") == "zh":
+            for pred, words in self.verbs.items():
+                verbs = _compile_alternation(words)
+                if verbs is None:
+                    continue
+                expr = r"(?P<neg>不予|没有|不|未)(?:" + verbs.pattern + r")"
+                self._negated_action[pred] = (
+                    re.compile(expr + r"[ \t]{0,2}$"), re.compile(r"[ \t]{0,2}(?:暂|仍|均)?" + expr),
+                    max(map(len, words)) + 16,
+                )
         all_verbs = [v for vs in self.verbs.values() for v in vs]
         self._re_any_verb = _compile_alternation(all_verbs)
 
@@ -308,6 +321,16 @@ class Extractor:
         ):
             return nlen >= self._doc_weak_min_len
         return False
+
+    def _direct_negation(self, sent, start, end, name, pred):
+        if pred not in self._negated_action or sent[start:end] != self.doc_open + name + self.doc_close:
+            return False
+        before_rx, after_rx, width = self._negated_action[pred]
+        before = sent[max(0, start - width):start]
+        m = before_rx.search(before)
+        if m and not before[:m.start()].endswith(("不得", "不能", "不可", "并非", "不是", "无")):
+            return True
+        return bool(after_rx.match(sent, end))
 
     def _separate_action_clauses(self, sent, rx):
         """Return clause spans where a different document carries an explicit action.
@@ -464,6 +487,7 @@ class Extractor:
                     continue
                 if self._re_any_verb is None or not self._re_any_verb.search(sent):
                     continue
+                has_negation = "不" in sent or "未" in sent or "没有" in sent
                 for pred, rx in self.re_verbs.items():
                     vm = rx.search(sent)
                     if not vm:
@@ -485,6 +509,8 @@ class Extractor:
                         reason = "clipped_relation_evidence" if clipped else None
                         if not reason and strong and any(begin <= a < end for begin, end in separate):
                             reason = "relation_cue_in_separate_clause"
+                        if not reason and strong and has_negation and self._direct_negation(sent, a, b, name, pred):
+                            reason = "directly_negated_relation"
                         emit(pred, name, "Document", conf, evidence, s_off + a,
                              tier="strict" if strong else "loose", review_reason=reason)
 

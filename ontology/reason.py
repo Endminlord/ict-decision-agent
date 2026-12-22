@@ -17,7 +17,7 @@
   python3 reason.py --self-test
 """
 import argparse, json, os, sys, time
-from collections import deque, defaultdict
+from collections import deque, defaultdict, Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -26,8 +26,14 @@ from align import normalize, load_json  # noqa: E402
 REF_PREDS = ("cites", "implements", "amends", "repeals")
 
 
+def _eligible_review(t):
+    # Older extracts predate the review_status field and retain their historical behavior.
+    # An explicit unknown/null state, unlike an absent field, has not passed the gate.
+    return "review_status" not in t or t["review_status"] in ("auto", "confirmed")
+
+
 def load_triples(path, limit=None, preds=REF_PREDS, conf_min=None):
-    """读三元组，只保留引用类谓词。返回 (rows, skipped)。"""
+    """读可用于建链的引用边。待审/拒绝项保留在输入文件中，不能借置信度升格。"""
     rows, skipped = [], 0
     with open(path, encoding="utf-8") as f:
         for line in f:
@@ -40,7 +46,7 @@ def load_triples(path, limit=None, preds=REF_PREDS, conf_min=None):
             except json.JSONDecodeError:
                 skipped += 1
                 continue
-            if t.get("predicate") not in preds:
+            if t.get("predicate") not in preds or not _eligible_review(t):
                 skipped += 1
                 continue
             if conf_min and _rank(t.get("confidence")) < _rank(conf_min):
@@ -65,6 +71,8 @@ def build_graph(rows, terms, self_loops_dropped=None):
     g = defaultdict(lambda: defaultdict(list))
     prov = {}
     for t in rows:
+        if not _eligible_review(t):
+            continue
         s = normalize(t["subject"], terms)
         o = normalize(t["object"], terms)
         if s == o:
@@ -152,6 +160,7 @@ def analyze(g, clo, prov, top_n=20):
             rings.append({
                 "from": path[i], "to": path[i + 1], "predicate": t["predicate"],
                 "confidence": t.get("confidence"),
+                "review_status": t.get("review_status", "legacy_unmarked"),
                 "chunk_id": p.get("chunk_id"), "doc_id": p.get("doc_id"),
                 "title": p.get("title"), "date": p.get("date"),
                 "evidence": (p.get("evidence") or "")[:120],
@@ -238,6 +247,7 @@ def run(src, out_path, chains_path, starts_n, max_depth, limit, conf_min=None):
     clo = closure(g, starts, max_depth=max_depth)
     rep = analyze(g, clo, prov)
     rep["elapsed_s"] = round(time.time() - t0, 1)
+    rep["review_status_counts"] = dict(Counter(t.get("review_status", "legacy_unmarked") for t in rows))
     rep["input_rows"] = len(rows)
     rep["skipped_rows"] = skipped
     rep["self_loops_dropped"] = len(loops)
@@ -329,7 +339,7 @@ def main():
     ap.add_argument("--max-depth", type=int, default=4)
     ap.add_argument("--limit", type=int, default=None)
     ap.add_argument("--conf-min", default=None, choices=["high", "medium", "low"],
-                    help="只保留不低于该置信度的引用边")
+                    help="在已通过审查或未标状态的历史引用边中，再按置信度筛选")
     ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
     if a.self_test:

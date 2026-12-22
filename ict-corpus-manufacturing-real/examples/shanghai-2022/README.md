@@ -29,3 +29,15 @@ python3 -I -B ict-corpus-manufacturing-real/examples/shanghai-2022/test_replay.p
 - 全国条款取自仓库已有的制造业归档。脚本通过 [source_view.py](../../source_view.py) 绑定文本块 `e60f3d73d68d2781-0001` 和来源文件，再单独查找这句引文在归档正文中的唯一位置：`[835, 859)`（Unicode 字符，从零起算）。整个文本块在原件中的连续位置仍未确认。
 - 上海文件使用从市政府网站单独核对的四处短摘，见 [shanghai.json](shanghai.json)。它是这道示例的新材料，与原有 489 篇归档分开存放。脚本核对链接、文号、适用地区、办理人及短摘指纹。
 - 这是给定两份材料后的定向规则复演，可在没有 Nexent、模型或联网服务时重复运行。线上检索与模型生成要用平台的实际调用记录单独评测。
+
+## 使用真实 Track2 离线主题检索
+
+`track2_probe.py` 从 2,109 个原库文本块临时构建 Track2 倒排索引，并可追加独立的上海短摘。固定主题词“2022年度智能制造试点示范行动”作为检索输入，不输入答案或已知文档 ID。
+
+```sh
+python3 -I -B ict-corpus-manufacturing-real/examples/shanghai-2022/track2_probe.py
+python3 -I -B ict-corpus-manufacturing-real/examples/shanghai-2022/track2_probe.py --archive-only
+python3 -I -B ict-corpus-manufacturing-real/examples/shanghai-2022/test_track2_probe.py
+```
+
+追加后从 2,110 块中检索到两份通知；只用原库时检索到全国通知并返回证据不足；无关主题零命中。三项回归通过。这里采用 Track2 的主题搜索，不启动线上向量模型或 Nexent。
