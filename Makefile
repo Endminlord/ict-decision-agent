@@ -4,6 +4,7 @@
 test:
 	@python3 -B -m unittest discover -s tools/tests -p "test_*.py"
 	@python3 -m unittest discover -s mcp/tests -p "test_retrieval*.py"
+	@python3 -B -m unittest discover -s mcp/tests -p "test_terminal_hop_work.py"
 	@python3 -B -m unittest discover -s mcp/tests -p "test_source_binding.py"
 	@python3 -B -m unittest discover -s mcp/tests -p "test_trace_source_lookup_reuse.py"
 	@python3 -B -m unittest discover -s mcp/tests -p "test_corpus_stats_scope.py"

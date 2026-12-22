@@ -885,14 +885,15 @@ def _next_hop_query(ents: dict[str, int], orig_query: str) -> str | None:
     return doc_candidates[0][0] if doc_candidates else None
 
 
-def _build_es_ring(query: str, hit: dict, hop: int, index: str, excerpt_len: int = 200) -> tuple[dict, dict]:
+def _build_es_ring(query: str, hit: dict, hop: int, index: str, excerpt_len: int = 200,
+                   *, collect_entities: bool = True) -> tuple[dict, Optional[dict]]:
     src = hit["_source"]
     cid = hit["_id"]
     body = src.get("content") or ""
     locator = source_locator(src)
     title = locator.get("title") or ""
     full_text = (body + " " + title).strip()
-    ext = extract(full_text)
+    ext = extract(full_text) if collect_entities else None
     cov = idf_lexical_coverage(query, full_text, index=index)
     grounded = keyword_grounded(query, full_text, index=index)
     ring = {
@@ -1025,9 +1026,11 @@ def cross_doc_search(
         if cid in seen:
             continue
         seen.add(cid)
-        ring, ext = _build_es_ring(query, hit, hop=1, index=index, excerpt_len=excerpt_len)
-        for k_doc, v_cnt in ext["doc_names"].items():
-            ents1[k_doc] = ents1.get(k_doc, 0) + v_cnt
+        ring, ext = _build_es_ring(query, hit, hop=1, index=index, excerpt_len=excerpt_len,
+                                   collect_entities=hops > 1)
+        if ext is not None:
+            for k_doc, v_cnt in ext["doc_names"].items():
+                ents1[k_doc] = ents1.get(k_doc, 0) + v_cnt
         hop1_rings.append(ring)
 
     # max_score 严格锚定在 Hop-1 真实 ES 检索空间，绝不被 Hop 2 或图谱分数虚高
@@ -1063,11 +1066,15 @@ def cross_doc_search(
                 if cid in seen:
                     continue
                 seen.add(cid)
-                ring, ext = _build_es_ring(query, hit, hop=h, index=index, excerpt_len=excerpt_len)
-                for k_doc, v_cnt in ext["doc_names"].items():
-                    ents_h[k_doc] = ents_h.get(k_doc, 0) + v_cnt
+                # 最后一跳的结果仍按原规则评分和引用，但无需为不存在的下一跳抽取实体。
+                ring, ext = _build_es_ring(query, hit, hop=h, index=index, excerpt_len=excerpt_len,
+                                           collect_entities=h < hops)
+                if ext is not None:
+                    for k_doc, v_cnt in ext["doc_names"].items():
+                        ents_h[k_doc] = ents_h.get(k_doc, 0) + v_cnt
                 hop2_rings.append(ring)
-            q = _next_hop_query(ents_h, query)
+            if h < hops:
+                q = _next_hop_query(ents_h, query)
         if graph_on:
             seed_titles = [r["title"] for r in hop1_rings if r.get("title")][:3]
             extra = add_graph(rings + hop2_rings, seed_titles)
