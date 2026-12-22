@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 了解项目怎样找出原文 | [项目首页](../README.md) · [架构说明](architecture.md) | 当前公开说明。用「每个场景描述限多少字」说明检索、续查和引文核验。 |
 | 检查当前公开代码 | [离线复跑指南](reproduce.md) | 使用同一次 Git 检出的代码和测试。重点看[同源引文回归](../mcp/tests/test_source_binding.py)和[制造业文本块来源回查](../ict-corpus-manufacturing-real/source_view.py)。记录提交号以及测试命令，便于别人重复。 |
-| 重现 12 月交付示例 | [三个离线小包](../release/december/README.md) · [12 月记录](december-validation.md) | 当时的冻结参考源码为 c3476563。附件保留交付时的字节，后续源码调整不会自动进入这些 ZIP。 |
+| 重现 12 月交付示例 | [三个离线小包](../release/december/README.md) · [12 月记录](december-validation.md) | 冻结参考源码为 c3476563。公开附件有独立的离线复验入口；复核正式包本身请使用组内留存件。后续源码调整不会自动进入这些 ZIP。 |
 | 核对 Nexent 配置 | [平台设计说明](../02-Nexent平台智能体设计说明.md) | 12 月 21 日读取的 v2 发布配置。要回答“某次真实问答用了什么”，还须对照那次运行记录。 |
 | 准备本次答辩 | [最新版答辩问答](defense-qa.md) | 12 月交付的答辩稿为 8 页，单独交付。仓库 deck 目录的 PPT 和 PDF 是 13 页历史版。 |
 | 回看早期实验与演示 | [2026 年 10–11 月历史资料](archive/README.md) | 按原实验的题集、时间和版本查看。 |

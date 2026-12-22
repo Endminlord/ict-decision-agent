@@ -28,7 +28,7 @@
 3. **有文件名线索才继续追查。** 首轮通过后，程序从文本里提取相关文件名，构造下一次查询，跳过已见的文本块。一次 MCP 请求默认两轮，允许一至三轮；没有新线索就停。
 4. **带着出处返回。** 每条候选保留能取得的标题、文本、文本块编号以及引文核验结果。若核验器不可用，结果会标出；若检索服务出错，会单列为运行故障，便于区分“系统暂时取不到数据”和“这批资料找不到依据”。
 
-代码入口：[检索 MCP](../mcp/retrieval-mcp-server.py) · [混合召回、首轮检查与续查](../tools/cross-doc-demo.py) · [图谱查找](../tools/graph_retrieval.py) · [政策溯源 Skill](../skills/governance-policy-trace/SKILL.md)。
+上图对应的冻结源码：[检索 MCP](https://github.com/Endminlord/ict-decision-agent/blob/c3476563e4cf1c4e33d8fb839dce93bf93ba7599/mcp/retrieval-mcp-server.py) · [混合召回、首轮检查与续查](https://github.com/Endminlord/ict-decision-agent/blob/c3476563e4cf1c4e33d8fb839dce93bf93ba7599/tools/cross-doc-demo.py) · [图谱查找](https://github.com/Endminlord/ict-decision-agent/blob/c3476563e4cf1c4e33d8fb839dce93bf93ba7599/tools/graph_retrieval.py) · [政策溯源 Skill](https://github.com/Endminlord/ict-decision-agent/blob/c3476563e4cf1c4e33d8fb839dce93bf93ba7599/skills/governance-policy-trace/SKILL.md)。
 
 ## 图谱如何建，换行业要改什么
 

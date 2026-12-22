@@ -4,7 +4,7 @@
 
 企业申报人员不必逐份翻找通知。提出问题后，系统用 Nexent 编排检索和核验，沿着文件里提到的通知或办法继续查找，再把结论、出处和可核对的短引文一起给出。
 
-**材料入口：** [开发设计 Word](01-开发设计文档.docx) · [Nexent 平台设计 Word](02-Nexent平台智能体设计说明.docx) · [公开复验附件：源码、知识库、MCP 与 Skill](release/december/README.md)
+**公开材料：** [开发设计 Word 摘要](01-开发设计文档.docx) · [Nexent 平台设计 Word 摘要](02-Nexent平台智能体设计说明.docx) · [公开复验附件：源码、知识库、MCP 与 Skill](release/december/README.md)。比赛提交请使用组内正式包。
 
 ## 看一个真实案例
 
