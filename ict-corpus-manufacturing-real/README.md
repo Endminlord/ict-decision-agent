@@ -31,3 +31,23 @@ python3 -I -B ict-corpus-manufacturing-real/test_source_view.py
 ```
 
 [历史导入收据](../evidence/real-corpus/import-report.json)记录当时 2,109 个块被索引；[12 月验证说明](../docs/december-validation.md)另列现场复点与图谱回放。[25 块合成演示数据](../ict-corpus-manufacturing/)用来演示关系提取，与这里的真实公开资料分开。
+
+## 清洗改动了空格，还能查到原句吗？
+
+可以用 [archive_span.py](archive_span.py) 单独查。比如下面这句话来自同一份申报通知的第二个块。虽然整块的首尾空白无法唯一还原，这句原话仍然逐字落在归档的 `[743, 770)`：
+
+```sh
+python3 -I -B ict-corpus-manufacturing-real/archive_span.py \
+  --chunk e60f3d73d68d2781-0001 --quote '申报主体应通过智能制造数据资源公共服务平台进行线上申报'
+```
+
+输出分三种位置：`raw_span` 是逐字匹配的完整块；`clean_aligned_raw_span` 是用本项目清洗程序可还原出完整块的原文区间；`quote_span` 是原文中可直接复制核对的逐字引文。为补查引文，程序先验证整份原文和清洗文本保留字符的先后顺序完全相同，再核对引文在同一原文与清洗文本中的唯一位置。
+
+原来只定位到文件的 905 个块中，815 个可以补上清洗对齐的原文区间，55 个因首尾空白而保留空值，35 个因块重复而保留空值。逐块取第一段连续 12 至 48 个汉字作为固定探针：683 个探针取得逐字引文，215 个未能唯一定位，另有 7 个块没有足够长的汉字段。以下两条命令分别运行专项测试和 2,109 块全量复核；原查看器与默认检索流程保持原样。
+
+```sh
+python3 -I -B ict-corpus-manufacturing-real/test_archive_span.py
+python3 -I -B ict-corpus-manufacturing-real/audit_archive_spans.py
+```
+
+[全量复核收据](archive-span-receipt.json)记录固定输入摘要与各状态数量。

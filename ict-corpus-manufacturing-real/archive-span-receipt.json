@@ -1,0 +1,34 @@
+{
+  "protocol": "archive-span-v1",
+  "input_hashes": {
+    "docs.jsonl": "55269415ec4992df3cb5225fe3506317d7156062613053853fa8d5342ceca7e3",
+    "chunks.jsonl": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05"
+  },
+  "chunks": 2109,
+  "old_status": {
+    "document_only_no_unique_raw_span": 905,
+    "exact_chunk": 1194,
+    "unknown_document": 7,
+    "document_only_clean_mismatch": 3
+  },
+  "old_exact_coordinate_check": {
+    "same_material_prefix_and_suffix": 1194
+  },
+  "legacy_unchanged_chunks": 2109,
+  "file_only_block_alignment": {
+    "clean_replay": 815,
+    "whitespace_boundary": 55,
+    "ambiguous_block": 35
+  },
+  "unique_new_aligned_spans": 815,
+  "docs_with_new_aligned_span": 253,
+  "fixed_probe_in_file_only_chunks": {
+    "rule": "first run of 12–48 consecutive Han characters (U+3400..U+9FFF)",
+    "refused": 215,
+    "exact_literal": 683,
+    "no_12_character_run": 7
+  },
+  "unique_new_probe_quote_spans": 683,
+  "docs_with_new_probe_quote": 164,
+  "negative_controls_rejected": 2109
+}
