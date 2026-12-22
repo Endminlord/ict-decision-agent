@@ -1,6 +1,6 @@
 # Track2：将 SQLite 短主题来源清单改为流式读取
 
-基线代码 `7e70bd1cefa7beb6ba2271d246b2b1ddbfd8ad9f`；公共制造业输入 `chunks.jsonl` 的 SHA-256 是 `d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05`（2,109 块，489 篇）。本补丁只改短主题的 SQLite `sources` 分支，按 `c.id` 逐行返回实际使用的 5 列；原来按 500 行读取 9 列。标题、正文子串、去重、计数和并列顺序的判断保留在原 Python 代码。无新索引、常驻缓存或依赖。
+实测使用 `7e70bd1cefa7beb6ba2271d246b2b1ddbfd8ad9f` 的基线。公开提交 `4c9d194` 中的 `lookup.py` 与该补丁记录的旧文件相同（Git blob `bc077c9`、SHA-256 见下方命令）。公共制造业输入 `chunks.jsonl` 的 SHA-256 是 `d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05`（2,109 块，489 篇）。本补丁只改短主题的 SQLite `sources` 分支，按 `c.id` 逐行返回实际使用的 5 列；原来按 500 行读取 9 列。标题、正文子串、去重、计数和并列顺序的判断保留在原 Python 代码。无新索引、常驻缓存或依赖。
 
 ## 避免的实际工作
 
@@ -27,17 +27,18 @@
 
 ## 本地重放（Linux）
 
-在独立 Git 工作树应用补丁，保存下面的 `HERE` 为本目录的绝对路径。需要能使用 SQLite FTS5 trigram、Linux 的 /proc、mincore 与 posix_fadvise。务必只用**单独构建的临时测试数据库**，避免影响其他任务的 OS 文件缓存。CPU 3 若不可用，可换成一颗空闲允许使用的 CPU 并注明。严格比对时保持相同 Python/SQLite 和 CPU 设置；秒数允许随机器变化。
+从已包含这项优化的仓库根目录运行。新代码取当前工作树，旧代码由公开提交按文件导出；随附补丁保留作变更对照。需要能使用 SQLite FTS5 trigram、Linux 的 /proc、mincore 与 posix_fadvise。务必只用**单独构建的临时测试数据库**，避免影响其他任务的 OS 文件缓存。CPU 3 若不可用，可换成一颗空闲允许使用的 CPU 并注明。严格比对时保持相同 Python/SQLite 和 CPU 设置；秒数允许随机器变化。
 
 ```bash
-BASE=7e70bd1cefa7beb6ba2271d246b2b1ddbfd8ad9f
-HERE=/path/to/unpacked-bundle
+set -eu
+BASE=4c9d1946849f3be6c4380b229afb73a9d3916a39
+HERE="$PWD/evidence/track2-short-sources-20261222"
 export OUT="$(mktemp -d)"
 export DB="$OUT/bench.db" OLD="$OUT/original.py"
 export NEW="$PWD/track2-mcp/src/ict_track2_mcp/lookup.py"
 git show "$BASE":track2-mcp/src/ict_track2_mcp/lookup.py > "$OLD"
-git apply --check "$HERE/short-source-stream.patch"
-git apply "$HERE/short-source-stream.patch"
+printf '%s  %s\n' 58f2b04d5151ee342d3862605ee7e9d3ba4c6b06336d9ddbc06e19e11ef8851e "$OLD" | sha256sum -c -
+printf '%s  %s\n' 17588f4f1e6d58e8b5d1a2ef604792dbef1b353f08df97ee232da4232dbb379d "$NEW" | sha256sum -c -
 python3 -B track2-mcp/scripts/build_fts5.py --src ict-corpus-manufacturing-real/chunks.jsonl --out "$DB" --workers 1
 python3 -B track2-mcp/tests/test_sqlite_short_sources.py
 python3 -B track2-mcp/tests/test_lookup.py

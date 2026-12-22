@@ -1,16 +1,23 @@
 """Run from checkout: python <path>/replay.py; network disabled, no model/ES/reranker.
 Feeds both revisions the same real public ES-shaped hits (not a replay of ES ranking)."""
-import collections, hashlib, json, os, statistics, subprocess, sys, time, tracemalloc
+import argparse, collections, hashlib, json, os, statistics, subprocess, sys, time, tracemalloc
 from pathlib import Path
 import socket
 os.environ['ES_API_KEY']='fixture'
 def no_network(*args, **kwargs):
     raise AssertionError('unexpected network access')
 socket.socket.connect=no_network
-BASE='7e70bd1'
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--check-only',action='store_true',help='verify frozen outputs and work counts without timing')
+args=parser.parse_args()
+# The original run was recorded on 7e70bd1; this public ancestor contains the identical baseline file.
+BASE='4c9d1946849f3be6c4380b229afb73a9d3916a39'
+receipt=json.loads(Path(__file__).with_name('receipt.json').read_text(encoding='utf-8'))
 p=Path('tools/cross-doc-demo.py')
 corpus=Path('ict-corpus-manufacturing-real/chunks.jsonl')
 source=[subprocess.check_output(['git','show',BASE+':'+str(p)]),p.read_bytes()]
+if hashlib.sha256(source[0]).hexdigest()!=receipt['source_sha256'][0]:
+    raise SystemExit('baseline source differs from the frozen receipt')
 def load(src):
     g=dict(__name__='offlinereplay',__file__=str(p.resolve()))
     exec(compile(src,p,'exec'),g)
@@ -56,7 +63,16 @@ def sweep(g, instrument=False, fingerprint=False):
     finally:
         g.update(extract=orig_extract,_next_hop_query=orig_plan,hybrid_search=orig_search)
 checks=[sweep(g,True,True) for g in mods]
-assert checks[0]['sha']==checks[1]['sha']
+if checks[0]['sha']!=checks[1]['sha']:
+    raise SystemExit('paired output digest mismatch')
+if args.check_only:
+    frozen=dict(source_sha256=[hashlib.sha256(s).hexdigest() for s in source],
+                corpus_sha256=hashlib.sha256(corpus.read_bytes()).hexdigest(),
+                cases=len(cases),checks=checks)
+    if any(value!=receipt[key] for key,value in frozen.items()):
+        raise SystemExit('source, input, output or operation count differs from the frozen receipt')
+    print(json.dumps(dict(base=BASE,**frozen),ensure_ascii=False,indent=2))
+    raise SystemExit(0)
 # Warm both. Alternate order by pair to reduce order-related effects. CPU and wall times per sweep.
 for g in mods:sweep(g)
 durations=[[],[]];cpu=[[],[]]
