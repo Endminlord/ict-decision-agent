@@ -14,3 +14,12 @@
 - [固定语料与图谱排序复验](../evidence/graph-order-20261222/README.md)：保持原始输入顺序与版本指纹；改变排序可能替换来源而分数不变。
 - [原件文号核验](../track2-mcp/diagnostics/literal-controls/confirm-number.md)：普通主题搜索之外，可以单独验证归档编号与文首或发文信息表。
 - [同一次回查复用](../evidence/trace-reuse-20261222/README.md)：复用已经读取的文本块，原文核验流程保持一致。
+
+后续离线复验：
+
+- [末跳规划优化](../evidence/terminal-hop-20261222/README.md)：51 对固定输入的检索顺序和完整非耗时出参一致，省去最后一跳无消费者的实体提取。
+- [Track2 短主题读取](../evidence/track2-short-sources-20261222/README.md)：逐行只取需要的字段，显著降低本地 SQLite 查询的 Python 分配峰值。
+- [原文清洗对齐](../ict-corpus-manufacturing-real/README.md)：保留旧逐字定位，并为清洗差异增加独立原文比对工具。
+- [分轮审核](../evidence/review-scope-20261222/README.md)：限量审核时完整保留未决定的候选。
+- [三行业词表关系复验](../evidence/ontology-migration-cases/README.md)：逐原句展示新增、保留和待改进的关系。
+- 混合检索[同文件多块归并](../evidence/hybrid-document-pooling-20261222/README.md)和[文档频次部分失败](../evidence/idf-partial-response-20261222/README.md)是受控诊断，在线排序和门控保持原逻辑。
