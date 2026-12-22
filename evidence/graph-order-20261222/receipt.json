@@ -1,0 +1,271 @@
+{
+  "git": "4c9d1946849f3be6c4380b229afb73a9d3916a39",
+  "python": "CPython 3.12.16",
+  "word_bits": 64,
+  "prepare": {
+    "documents": 489,
+    "chunks": 2109,
+    "exact_archive_chunks": 1194,
+    "input_sha256": {
+      "archive": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05",
+      "doc_id": "59e7a7fcc9cfb0ec4dbe0f05d98b5aad286bfb8b75fd7d8b7eaf3d13f1ed16f6",
+      "restored": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05"
+    },
+    "shuffled_sha256": "e2b4526f22e9e3b054a84774a03b45289d96370e77f938aebde83374ebb5f3cf",
+    "builds": {
+      "archive": {
+        "strict": {
+          "rows": 765,
+          "sha256": "0dc495636b4bab0c2a3030010f975348752bc2497ddaa43eeb1155b1d88c6ca9"
+        },
+        "loose": {
+          "rows": 9061,
+          "sha256": "893e6abee7ece1ba3df13a1d4249e9b2bcab07a4cf50668a2a7b7024b5fb3fed"
+        }
+      },
+      "doc_id": {
+        "strict": {
+          "rows": 765,
+          "sha256": "c696376d471b0a0a1432fc05d2832474deefbbe2a763397e7ba3855f525e2a18"
+        },
+        "loose": {
+          "rows": 9061,
+          "sha256": "d49329bdbd3044976e2d2e472a61bbd760caf6235260db6128a953bad13503d8"
+        }
+      },
+      "restored": {
+        "strict": {
+          "rows": 765,
+          "sha256": "0dc495636b4bab0c2a3030010f975348752bc2497ddaa43eeb1155b1d88c6ca9"
+        },
+        "loose": {
+          "rows": 9061,
+          "sha256": "893e6abee7ece1ba3df13a1d4249e9b2bcab07a4cf50668a2a7b7024b5fb3fed"
+        }
+      }
+    },
+    "negative_controls": {
+      "missing_row": "detected",
+      "altered_text": "detected"
+    },
+    "restore_after_parse_python_traced_peak_bytes": 5709103,
+    "restore_after_parse_traced_ms": 13.207
+  },
+  "arms": [
+    [
+      "archive",
+      "stock",
+      "0"
+    ],
+    [
+      "doc_id",
+      "stock",
+      "0"
+    ],
+    [
+      "restored",
+      "stock",
+      "0"
+    ],
+    [
+      "archive",
+      "stock",
+      "1"
+    ],
+    [
+      "archive",
+      "stable",
+      "0"
+    ],
+    [
+      "archive",
+      "stable",
+      "1"
+    ],
+    [
+      "doc_id",
+      "stable",
+      "0"
+    ]
+  ],
+  "comparisons": {
+    "stock_archive_vs_doc_id": {
+      "counts": {
+        "queries": 487,
+        "changed_chunk_set": 167,
+        "changed_chunk_order": 202,
+        "changed_doc_set": 167,
+        "changed_score_vector": 0,
+        "changed_full_payload": 202,
+        "changed_set_same_scores": 167,
+        "exact_archive_slots_lost": 20,
+        "exact_archive_slots_gained": 235
+      },
+      "example": {
+        "public_title": "《加快构建工业和信息化领域碳排放双控工作体系实施方案（2026—2030年）》解读",
+        "before": [
+          "fc3c93f0971ad3eb-0000",
+          "0987b1a1e5d033b9-0001",
+          "f40042a83f2c495b-0003",
+          "82c8ebe1dfdeb62d-0002"
+        ],
+        "after": [
+          "fc3c93f0971ad3eb-0000",
+          "0987b1a1e5d033b9-0001",
+          "82c8ebe1dfdeb62d-0002",
+          "9f4874e936ad5d88-0001"
+        ],
+        "scores": [
+          0.842,
+          0.725,
+          0.725,
+          0.725
+        ],
+        "lost_anchored_chunk": [
+          "f40042a83f2c495b-0003"
+        ]
+      }
+    },
+    "stock_archive_vs_restored": {
+      "counts": {
+        "queries": 487,
+        "changed_chunk_set": 0,
+        "changed_chunk_order": 0,
+        "changed_doc_set": 0,
+        "changed_score_vector": 0,
+        "changed_full_payload": 0,
+        "changed_set_same_scores": 0,
+        "exact_archive_slots_lost": 0,
+        "exact_archive_slots_gained": 0
+      },
+      "example": null
+    },
+    "stock_hashseed": {
+      "counts": {
+        "queries": 487,
+        "changed_chunk_set": 72,
+        "changed_chunk_order": 127,
+        "changed_doc_set": 66,
+        "changed_score_vector": 14,
+        "changed_full_payload": 142,
+        "changed_set_same_scores": 59,
+        "exact_archive_slots_lost": 51,
+        "exact_archive_slots_gained": 39
+      },
+      "example": {
+        "public_title": "1至5月份，装备制造业利润同比增长7.2%——稳中有进，工业“压舱石”作用凸显",
+        "before": [
+          "33fe443aeaeadcd7-0004",
+          "33fe443aeaeadcd7-0006",
+          "33fe443aeaeadcd7-0000",
+          "f4a6efe07904909d-0000"
+        ],
+        "after": [
+          "9eeb08b55594cc09-0004",
+          "9eeb08b55594cc09-0006",
+          "9eeb08b55594cc09-0000",
+          "f4a6efe07904909d-0000"
+        ],
+        "scores": [
+          0.725,
+          0.725,
+          0.725,
+          0.725
+        ],
+        "lost_anchored_chunk": [
+          "33fe443aeaeadcd7-0004",
+          "33fe443aeaeadcd7-0006",
+          "33fe443aeaeadcd7-0000"
+        ]
+      }
+    },
+    "stable_hashseed": {
+      "counts": {
+        "queries": 487,
+        "changed_chunk_set": 0,
+        "changed_chunk_order": 0,
+        "changed_doc_set": 0,
+        "changed_score_vector": 0,
+        "changed_full_payload": 0,
+        "changed_set_same_scores": 0,
+        "exact_archive_slots_lost": 0,
+        "exact_archive_slots_gained": 0
+      },
+      "example": null
+    },
+    "stock_vs_stable": {
+      "counts": {
+        "queries": 487,
+        "changed_chunk_set": 123,
+        "changed_chunk_order": 162,
+        "changed_doc_set": 113,
+        "changed_score_vector": 21,
+        "changed_full_payload": 175,
+        "changed_set_same_scores": 102,
+        "exact_archive_slots_lost": 66,
+        "exact_archive_slots_gained": 112
+      },
+      "example": {
+        "public_title": "《关于推动文化产业赋能乡村振兴的意见》政策解读_政策解读_中国政府网",
+        "before": [
+          "e1a2a4b4b4af0b38-0001",
+          "fe11585ae5aae6e2-0000",
+          "00fd8f0a7a2418a2-0000",
+          "2fc2afaa4479256f-0000"
+        ],
+        "after": [
+          "e1a2a4b4b4af0b38-0001",
+          "2fc2afaa4479256f-0000",
+          "00fd8f0a7a2418a2-0000",
+          "e1a2a4b4b4af0b38-0008"
+        ],
+        "scores": [
+          0.842,
+          0.842,
+          0.842,
+          0.842
+        ],
+        "lost_anchored_chunk": [
+          "fe11585ae5aae6e2-0000"
+        ]
+      }
+    },
+    "stable_archive_vs_doc_id": {
+      "counts": {
+        "queries": 487,
+        "changed_chunk_set": 169,
+        "changed_chunk_order": 199,
+        "changed_doc_set": 169,
+        "changed_score_vector": 0,
+        "changed_full_payload": 199,
+        "changed_set_same_scores": 169,
+        "exact_archive_slots_lost": 35,
+        "exact_archive_slots_gained": 212
+      },
+      "example": {
+        "public_title": "《加快构建工业和信息化领域碳排放双控工作体系实施方案（2026—2030年）》解读",
+        "before": [
+          "fc3c93f0971ad3eb-0000",
+          "0987b1a1e5d033b9-0001",
+          "f40042a83f2c495b-0003",
+          "82c8ebe1dfdeb62d-0002"
+        ],
+        "after": [
+          "fc3c93f0971ad3eb-0000",
+          "0987b1a1e5d033b9-0001",
+          "82c8ebe1dfdeb62d-0002",
+          "9f4874e936ad5d88-0001"
+        ],
+        "scores": [
+          0.842,
+          0.725,
+          0.725,
+          0.725
+        ],
+        "lost_anchored_chunk": [
+          "f40042a83f2c495b-0003"
+        ]
+      }
+    }
+  }
+}
