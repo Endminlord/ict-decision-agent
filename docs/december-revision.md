@@ -25,3 +25,5 @@
 - 混合检索[同文件多块归并](../evidence/hybrid-document-pooling-20261222/README.md)和[文档频次部分失败](../evidence/idf-partial-response-20261222/README.md)是受控诊断，在线排序和门控保持原逻辑。
 
 另补两套评分复验：[同文多块成对比较](../evidence/hybrid-pooling-paired/README.md)先对齐实际旧输出，再分别检查排序、展示块和得分来自哪个块；[成功词频批次的分数漂移](../evidence/idf-healthy-batch-drift/README.md)固定原句和词频，只比较缓存逐步补齐时的变化。均为离线控制，不调整线上评分。末跳和 Track2 的历史基线改用公开可取得的同字节源码复验。
+
+[词频子请求故障验收](../evidence/df-slot-gate-20261222/README.md)另固定候选和真实公开原文，核对成功、故障和缓存恢复对首轮判定与请求次数的影响。当前评分规则保持不变。

@@ -1,0 +1,871 @@
+{
+  "base_tree": "bd69ac4b872c438fa5f9ab75d3ba7cbcea14c116",
+  "cap": {
+    "batches": [
+      24,
+      5
+    ],
+    "input_terms": 29,
+    "outside_scope": "healthy long-query ring ordering is separately investigated",
+    "partial_slot_index": 12,
+    "unqueried_first_return": "unknown",
+    "warm_cached_failed_slot": "unknown"
+  },
+  "chunks_sha256": "d80df33596c70bbef5d5db07163a9f5f97c2eb19e4c45cba4d0a4ea1c9f67c05",
+  "classification": {
+    "bad_envelope_decision": "all slots unknown; no positional guess",
+    "envelope_count": 5,
+    "slot_count": 30,
+    "slots": {
+      "boolean": [
+        null,
+        "invalid-df"
+      ],
+      "early-exit": [
+        null,
+        "early-termination"
+      ],
+      "empty-object": [
+        null,
+        "bad-or-absent-status"
+      ],
+      "error-and-hits": [
+        null,
+        "error"
+      ],
+      "exact-corpus-size": [
+        1000,
+        "exact"
+      ],
+      "exact-positive": [
+        91,
+        "exact"
+      ],
+      "exact-zero": [
+        0,
+        "exact"
+      ],
+      "fraction": [
+        null,
+        "invalid-df"
+      ],
+      "hits-null": [
+        null,
+        "missing-or-inexact-total"
+      ],
+      "legacy-numeric-total": [
+        null,
+        "missing-or-inexact-total"
+      ],
+      "lower-bound": [
+        null,
+        "missing-or-inexact-total"
+      ],
+      "minimal-no-transport-metadata": [
+        null,
+        "bad-or-absent-status"
+      ],
+      "missing-hits": [
+        null,
+        "missing-or-inexact-total"
+      ],
+      "missing-relation": [
+        null,
+        "missing-or-inexact-total"
+      ],
+      "missing-shards": [
+        null,
+        "malformed-shards"
+      ],
+      "missing-status": [
+        null,
+        "bad-or-absent-status"
+      ],
+      "missing-timeout": [
+        null,
+        "timeout-or-absent-attestation"
+      ],
+      "missing-value": [
+        null,
+        "invalid-df"
+      ],
+      "negative": [
+        null,
+        "invalid-df"
+      ],
+      "nested-error": [
+        null,
+        "error"
+      ],
+      "not-object": [
+        null,
+        "malformed-slot"
+      ],
+      "null-value": [
+        null,
+        "invalid-df"
+      ],
+      "numeric-text": [
+        null,
+        "invalid-df"
+      ],
+      "outside-count-fixture": [
+        null,
+        "invalid-df"
+      ],
+      "shard-failed": [
+        null,
+        "incomplete-shards"
+      ],
+      "shard-silent-incomplete": [
+        null,
+        "incomplete-shards"
+      ],
+      "shards-failed-bool": [
+        null,
+        "malformed-shards"
+      ],
+      "shards-wrong-shape": [
+        null,
+        "malformed-shards"
+      ],
+      "status-429": [
+        null,
+        "bad-or-absent-status"
+      ],
+      "timed-out": [
+        null,
+        "timeout-or-absent-attestation"
+      ]
+    }
+  },
+  "core": {
+    "baseline_when_shadow_rejects_by_cache_state": {
+      "cached-other": 4,
+      "cached-zero": 22,
+      "not-cached": 1
+    },
+    "malformed_envelopes": {
+      "absent": [
+        [
+          1000,
+          {
+            "制造": -1,
+            "智能": -1
+          }
+        ],
+        1
+      ],
+      "array-top": [
+        [
+          1000,
+          {
+            "制造": -1,
+            "智能": -1
+          }
+        ],
+        1
+      ],
+      "extra": [
+        [
+          1000,
+          {
+            "制造": -1,
+            "智能": -1
+          }
+        ],
+        1
+      ],
+      "non-list": [
+        [
+          1000,
+          {
+            "制造": -1,
+            "智能": -1
+          }
+        ],
+        1
+      ],
+      "short": [
+        [
+          1000,
+          {
+            "制造": -1,
+            "智能": -1
+          }
+        ],
+        1
+      ]
+    },
+    "partial_and_zero_receipts": {
+      "exact-zero": {
+        "legacy": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": 0
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "msearch": 1
+        },
+        "memo-unknown": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": 0
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "msearch": 1
+        }
+      },
+      "fraction": {
+        "legacy": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 3
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": 3
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 3
+            }
+          ],
+          "msearch": 1
+        },
+        "memo-unknown": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": -1
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "msearch": 1
+        }
+      },
+      "lower-bound": {
+        "legacy": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": 0
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "msearch": 1
+        },
+        "memo-unknown": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": -1
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "msearch": 1
+        }
+      },
+      "nested-error": {
+        "legacy": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": 0
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "msearch": 1
+        },
+        "memo-unknown": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": -1
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "msearch": 1
+        }
+      },
+      "shard-failed": {
+        "legacy": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": 0
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": 0
+            }
+          ],
+          "msearch": 1
+        },
+        "memo-unknown": {
+          "again": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "cached": {
+            "制造": 100,
+            "智能": -1
+          },
+          "count": 1,
+          "first": [
+            1000,
+            {
+              "制造": 100,
+              "智能": -1
+            }
+          ],
+          "msearch": 1
+        }
+      }
+    }
+  },
+  "decision": "HOLD",
+  "index_partition": [
+    {
+      "count_indexes": [
+        "offline-mfg-a",
+        "offline-mfg-b"
+      ],
+      "msearch_terms": [
+        [
+          "智能",
+          "制造"
+        ],
+        [
+          "工厂"
+        ],
+        [
+          "智能"
+        ]
+      ],
+      "policy": "legacy",
+      "second_question_same_index": {
+        "工厂": 75,
+        "智能": 0
+      },
+      "separate_index": {
+        "智能": 75
+      }
+    },
+    {
+      "count_indexes": [
+        "offline-mfg-a",
+        "offline-mfg-b"
+      ],
+      "msearch_terms": [
+        [
+          "智能",
+          "制造"
+        ],
+        [
+          "工厂"
+        ],
+        [
+          "智能"
+        ]
+      ],
+      "policy": "memo-unknown",
+      "second_question_same_index": {
+        "工厂": 75,
+        "智能": -1
+      },
+      "separate_index": {
+        "智能": 75
+      }
+    },
+    {
+      "count_indexes": [
+        "offline-mfg-a",
+        "offline-mfg-b"
+      ],
+      "msearch_terms": [
+        [
+          "智能",
+          "制造"
+        ],
+        [
+          "智能",
+          "工厂"
+        ],
+        [
+          "智能"
+        ]
+      ],
+      "policy": "retry-unknown",
+      "second_question_same_index": {
+        "工厂": 75,
+        "智能": 75
+      },
+      "separate_index": {
+        "智能": 75
+      }
+    }
+  ],
+  "malformed_behavior": {
+    "legacy": {
+      "count_indexes": [
+        "offline-mfg-a"
+      ],
+      "healthy_second_index": null,
+      "malformed_first_response": null,
+      "msearch_terms": [
+        [
+          "智能",
+          "制造"
+        ]
+      ],
+      "negative_df_lexical": {
+        "exception": "ValueError",
+        "message": "math domain error"
+      }
+    },
+    "memo-unknown": {
+      "count_indexes": [
+        "offline-mfg-a",
+        "offline-mfg-b"
+      ],
+      "healthy_second_index": [
+        1000,
+        {
+          "工厂": 75
+        }
+      ],
+      "malformed_first_response": [
+        1000,
+        {
+          "制造": -1,
+          "智能": 75
+        }
+      ],
+      "msearch_terms": [
+        [
+          "智能",
+          "制造"
+        ],
+        [
+          "工厂"
+        ]
+      ],
+      "negative_df_lexical": {
+        "coverage": 0.4382
+      }
+    }
+  },
+  "public_text_decisions": {
+    "all_failure_rows_sha256": "1dc85023c583affbe1c4f0d53e421f8960f8fbe0dd7ef3ab5927ef538c8f45d3",
+    "fixture": {
+      "n_chunks": 2109,
+      "questions": [
+        "智能制造示范工厂",
+        "智能制造出口退税",
+        "制造工厂排污许可",
+        "企业数字化改造",
+        "制造业技术创新补贴",
+        "示范工厂申报条件",
+        "工业软件安全生产",
+        "示范工厂节能评价"
+      ],
+      "reference": "local title+body exact-substring DF, not live ES; no human labels",
+      "result_order": [
+        "lex_cov",
+        "grounded",
+        "insufficient_evidence"
+      ],
+      "retrieval_send": "fixed 1 public chunk, dense=.90, graph/rerank off; no retrieval service",
+      "selected_ids": [
+        "e60f3d73d68d2781-0000",
+        "d5d3be0963c35fd5-0003",
+        "8a1619a3765251b2-0001",
+        "b45c3360207ebce2-0001",
+        "1dd183b886a09efa-0000",
+        "37c3d4e1dcd309b7-0003",
+        "a77dc69f7b0728b5-0003",
+        "695511e5246049df-0001",
+        "0fa8718fcc22f1a1-0000",
+        "17507e0ec7dcd1b1-0003",
+        "bae590ce37c718a7-0002",
+        "2867cab14cf39890-0001",
+        "bae590ce37c718a7-0000",
+        "e9dac2e98c865680-0002",
+        "d6c6bdfa29b05dc0-0002",
+        "1a228c49b8f7d711-0001",
+        "118da233fd76ea9b-0000",
+        "acdf2c05bbc34bdd-0003",
+        "6735c4d8ea8fc835-0007",
+        "0987b1a1e5d033b9-0002",
+        "270d8e0ac836193a-0004",
+        "e1a2a4b4b4af0b38-0011",
+        "fa792a01c1d7e73a-0003",
+        "55c906d61e6da029-0000",
+        "df2969d71e805b73-0004"
+      ],
+      "term_dfs": {
+        "业技": 276,
+        "业数": 276,
+        "业软": 55,
+        "件安": 6,
+        "企业": 1441,
+        "全生": 155,
+        "出口": 149,
+        "创新": 962,
+        "制造": 803,
+        "化改": 176,
+        "厂排": 0,
+        "厂申": 2,
+        "厂节": 0,
+        "口退": 7,
+        "字化": 389,
+        "安全": 775,
+        "工业": 1592,
+        "工厂": 132,
+        "技术": 1368,
+        "报条": 12,
+        "排污": 8,
+        "改造": 452,
+        "数字": 475,
+        "新补": 1,
+        "智能": 573,
+        "术创": 171,
+        "条件": 645,
+        "污许": 7,
+        "生产": 1043,
+        "申报": 199,
+        "示范": 357,
+        "能制": 151,
+        "能评": 8,
+        "节能": 161,
+        "范工": 57,
+        "补贴": 54,
+        "许可": 155,
+        "评价": 276,
+        "软件": 213,
+        "退税": 14,
+        "造业": 534,
+        "造出": 0,
+        "造工": 92,
+        "造示": 29
+      }
+    },
+    "healthy": {
+      "pairs": 200,
+      "same_outcomes_and_request_bytes": 200
+    },
+    "inject_one_error": {
+      "legacy_flips_to_pass": 80,
+      "legacy_flips_to_refuse": 17,
+      "pairs": 1400,
+      "shadow_flips_to_pass": 70,
+      "shadow_flips_to_refuse": 17,
+      "shadow_restores_healthy_gate": 10,
+      "shadow_vs_legacy_error_disagree": 10
+    },
+    "representative_flips": {
+      "legacy_flips_to_pass": {
+        "chunk_id": "8a1619a3765251b2-0001",
+        "complete": [
+          0.4519,
+          false,
+          true
+        ],
+        "error_legacy": [
+          0.6606,
+          true,
+          false
+        ],
+        "error_shadow": [
+          0.6101,
+          true,
+          false
+        ],
+        "fixture_complete_df": 573,
+        "injected_error_term": "智能",
+        "q": "智能制造示范工厂"
+      },
+      "legacy_flips_to_refuse": {
+        "chunk_id": "e1a2a4b4b4af0b38-0011",
+        "complete": [
+          0.667,
+          true,
+          false
+        ],
+        "error_legacy": [
+          0.413,
+          false,
+          true
+        ],
+        "error_shadow": [
+          0.4745,
+          false,
+          true
+        ],
+        "fixture_complete_df": 573,
+        "injected_error_term": "智能",
+        "q": "智能制造示范工厂"
+      },
+      "shadow_flips_to_pass": {
+        "chunk_id": "8a1619a3765251b2-0001",
+        "complete": [
+          0.4519,
+          false,
+          true
+        ],
+        "error_legacy": [
+          0.6606,
+          true,
+          false
+        ],
+        "error_shadow": [
+          0.6101,
+          true,
+          false
+        ],
+        "fixture_complete_df": 573,
+        "injected_error_term": "智能",
+        "q": "智能制造示范工厂"
+      },
+      "shadow_flips_to_refuse": {
+        "chunk_id": "e1a2a4b4b4af0b38-0011",
+        "complete": [
+          0.667,
+          true,
+          false
+        ],
+        "error_legacy": [
+          0.413,
+          false,
+          true
+        ],
+        "error_shadow": [
+          0.4745,
+          false,
+          true
+        ],
+        "fixture_complete_df": 573,
+        "injected_error_term": "智能",
+        "q": "智能制造示范工厂"
+      },
+      "shadow_restores_healthy_gate": {
+        "chunk_id": "e60f3d73d68d2781-0000",
+        "complete": [
+          0.3149,
+          false,
+          true
+        ],
+        "error_legacy": [
+          0.5115,
+          true,
+          false
+        ],
+        "error_shadow": [
+          0.4658,
+          false,
+          true
+        ],
+        "fixture_complete_df": 803,
+        "injected_error_term": "制造",
+        "q": "制造工厂排污许可"
+      },
+      "shadow_vs_legacy_error_disagree": {
+        "chunk_id": "e60f3d73d68d2781-0000",
+        "complete": [
+          0.3149,
+          false,
+          true
+        ],
+        "error_legacy": [
+          0.5115,
+          true,
+          false
+        ],
+        "error_shadow": [
+          0.4658,
+          false,
+          true
+        ],
+        "fixture_complete_df": 803,
+        "injected_error_term": "制造",
+        "q": "制造工厂排污许可"
+      }
+    }
+  },
+  "recovery_and_request_budget": {
+    "always-failed": {
+      "legacy": {
+        "df_first_last": [
+          0,
+          0
+        ],
+        "subqueries": 2,
+        "total_count_requests": 1,
+        "total_msearch_requests": 1,
+        "warm_msearch_count": 0
+      },
+      "memo-unknown": {
+        "df_first_last": [
+          -1,
+          -1
+        ],
+        "subqueries": 2,
+        "total_count_requests": 1,
+        "total_msearch_requests": 1,
+        "warm_msearch_count": 0
+      },
+      "retry-unknown": {
+        "df_first_last": [
+          -1,
+          -1
+        ],
+        "subqueries": 11,
+        "total_count_requests": 1,
+        "total_msearch_requests": 10,
+        "warm_msearch_count": 9
+      }
+    },
+    "heals-on-next-request": {
+      "legacy": {
+        "df_first_last": [
+          0,
+          0
+        ],
+        "subqueries": 2,
+        "total_count_requests": 1,
+        "total_msearch_requests": 1,
+        "warm_msearch_count": 0
+      },
+      "memo-unknown": {
+        "df_first_last": [
+          -1,
+          -1
+        ],
+        "subqueries": 2,
+        "total_count_requests": 1,
+        "total_msearch_requests": 1,
+        "warm_msearch_count": 0
+      },
+      "retry-unknown": {
+        "df_first_last": [
+          -1,
+          75
+        ],
+        "subqueries": 3,
+        "total_count_requests": 1,
+        "total_msearch_requests": 2,
+        "warm_msearch_count": 1
+      }
+    }
+  },
+  "reference_stability": "full valid 200 + no timeout, successful shards, exact (=eq) bounded count",
+  "scope": "offline controlled failure injection only; production untouched",
+  "source_sha256": "ecb85aea9b2ae5917c365aae77d923e06ae17c4caaf87bfc7dfe900acaee3195"
+}
